@@ -1,0 +1,9 @@
+# /etc/caddy/Caddyfile: automatic HTTPS (Let's Encrypt) for the API domain.
+# WebSockets (/api/ws) pass through as-is. API_DOMAIN is replaced by setup-server.sh.
+API_DOMAIN {
+	encode zstd gzip
+	request_body {
+		max_size 20MB
+	}
+	reverse_proxy 127.0.0.1:3000
+}

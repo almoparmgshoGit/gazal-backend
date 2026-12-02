@@ -7,6 +7,7 @@ import 'reflect-metadata';
 import { createInterface } from 'node:readline';
 import { PasswordHasher } from '@nestjs/authentication';
 import pg from 'pg';
+import { pgClientConfig } from './pg-connection.mjs';
 
 const [username, rawPhone] = process.argv.slice(2);
 const m = /^(?:\+966|00966|966|0)?(5\d{8})$/.exec((rawPhone ?? '').replace(/[\s-]/g, ''));
@@ -41,10 +42,7 @@ if ((await askHidden('Repeat password: ')) !== password) {
 }
 
 const passwordHash = await new PasswordHasher().hash(password);
-const url = new URL(process.env.DATABASE_URL);
-url.searchParams.delete('sslmode');
-url.searchParams.delete('channel_binding');
-const client = new pg.Client({ connectionString: url.toString(), ssl: { rejectUnauthorized: true } });
+const client = new pg.Client(pgClientConfig());
 await client.connect();
 try {
   const { rows } = await client.query(

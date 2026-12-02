@@ -4,6 +4,7 @@
 //   npm run admin:grant -- 0551234567
 //   npm run admin:grant -- 0551234567 --revoke
 import pg from 'pg';
+import { pgClientConfig } from './pg-connection.mjs';
 
 const [rawPhone, flag] = process.argv.slice(2);
 const digits = (rawPhone ?? '').replace(/[\s-]/g, '');
@@ -15,10 +16,7 @@ if (!m) {
 const phone = `+966${m[1]}`;
 const makeAdmin = flag !== '--revoke';
 
-const url = new URL(process.env.DATABASE_URL);
-url.searchParams.delete('sslmode');
-url.searchParams.delete('channel_binding');
-const client = new pg.Client({ connectionString: url.toString(), ssl: { rejectUnauthorized: true } });
+const client = new pg.Client(pgClientConfig());
 await client.connect();
 try {
   const { rows } = await client.query(`UPDATE users SET is_admin = $1,
