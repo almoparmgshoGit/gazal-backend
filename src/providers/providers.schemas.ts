@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { categorySlugSchema } from '../categories/categories.schemas.js';
 import { sarAmount } from '../common/money.js';
+import { otpCodeSchema } from '../common/otp.js';
 import { phoneSchema } from '../common/phone.js';
 import { longTextField, textField, toAsciiDigits } from '../common/text.js';
 import { dateSchema, timeSchema } from '../common/time.js';
@@ -144,7 +145,7 @@ export const bankSchema = z.strictObject({
   bankName: textField(2, 60),
   accountHolderName: textField(3, 120),
   iban: ibanSchema,
-  otpCode: z.string().regex(/^\d{6}$/, 'must be 6 digits'),
+  otpCode: otpCodeSchema,
 });
 export type BankInput = z.infer<typeof bankSchema>;
 

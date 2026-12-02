@@ -1,0 +1,711 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "6ef3476b-ba1a-4022-9191-0acbf5d48ea8",
+  "prevIds": [
+    "b6011d92-4ea0-4d5b-98d2-a0664643a214"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "banner_placement"
+      ],
+      "writes": [
+        "s|enum|public.banner_placement",
+        "n|enum|public.banner_placement",
+        "e|enum|public.banner_placement",
+        "n|type|public.banner_placement"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "banner_target"
+      ],
+      "writes": [
+        "s|enum|public.banner_target",
+        "n|enum|public.banner_target",
+        "e|enum|public.banner_target",
+        "n|type|public.banner_target"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "file_purpose"
+      ],
+      "writes": [
+        "s|enum|public.file_purpose"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "banners"
+      ],
+      "writes": [
+        "s|tbl|public.banners",
+        "n|tbl|public.banners",
+        "e|tbl|public.banners",
+        "n|rel|public.banners",
+        "n|type|public.banners",
+        "n|rel|public.banners_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.banner_placement",
+        "n|enum|public.banner_target"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "banners",
+        "banners_placement_idx"
+      ],
+      "writes": [
+        "s|idx|public.banners_placement_idx",
+        "n|idx|public.banners_placement_idx",
+        "e|idx|public.banners_placement_idx",
+        "n|rel|public.banners_placement_idx"
+      ],
+      "reads": [
+        "n|tbl|public.banners",
+        "n|sch|public",
+        "n|col|public.banners.placement",
+        "n|col|public.banners.is_active",
+        "n|col|public.banners.sort_order"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "banners"
+      ],
+      "writes": [
+        "s|fk|public.banners.banners_image_file_id_files_id_fkey",
+        "n|fk|public.banners.banners_image_file_id_files_id_fkey",
+        "e|fk|public.banners.banners_image_file_id_files_id_fkey",
+        "n|con|public.banners.banners_image_file_id_files_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.banners",
+        "n|sch|public",
+        "n|tbl|public.files",
+        "n|sch|public",
+        "n|col|public.banners.image_file_id",
+        "n|col|public.files.id",
+        "e|uniqueness|public.files.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "banners"
+      ],
+      "writes": [
+        "s|fk|public.banners.banners_category_categories_slug_fkey",
+        "n|fk|public.banners.banners_category_categories_slug_fkey",
+        "e|fk|public.banners.banners_category_categories_slug_fkey",
+        "n|con|public.banners.banners_category_categories_slug_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.banners",
+        "n|sch|public",
+        "n|tbl|public.categories",
+        "n|sch|public",
+        "n|col|public.banners.category",
+        "n|col|public.categories.slug",
+        "e|uniqueness|public.categories.slug"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "banners"
+      ],
+      "writes": [
+        "s|fk|public.banners.banners_created_by_users_id_fkey",
+        "n|fk|public.banners.banners_created_by_users_id_fkey",
+        "e|fk|public.banners.banners_created_by_users_id_fkey",
+        "n|con|public.banners.banners_created_by_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.banners",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.banners.created_by",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "banners"
+      ],
+      "writes": [
+        "s|fk|public.banners.banners_updated_by_users_id_fkey",
+        "n|fk|public.banners.banners_updated_by_users_id_fkey",
+        "e|fk|public.banners.banners_updated_by_users_id_fkey",
+        "n|con|public.banners.banners_updated_by_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.banners",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.banners.updated_by",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "banners",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "banner_placement",
+        "values": [
+          "home_hero",
+          "home_secondary",
+          "category_top"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "banner_target",
+        "values": [
+          "none",
+          "provider",
+          "category",
+          "service",
+          "url"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "title",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "subtitle",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "''",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "image_file_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "placement",
+        "type": "banner_placement",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'home_hero'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "category",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "target_type",
+        "type": "banner_target",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'none'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "target_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "target_url",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "starts_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "ends_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "is_active",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "sort_order",
+        "type": "smallint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "impressions",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "clicks",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "updated_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "banners_placement_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "placement",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "is_active",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "sort_order",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "banners_image_file_id_files_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "image_file_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "files",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "banners_category_categories_slug_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "category"
+        ],
+        "schemaTo": "public",
+        "tableTo": "categories",
+        "columnsTo": [
+          "slug"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "banners_created_by_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "created_by"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "banners_updated_by_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "updated_by"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "banners_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "banners_window_ck",
+        "value": "\"ends_at\" IS NULL OR \"starts_at\" IS NULL OR \"ends_at\" > \"starts_at\"",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "banners_target_ck",
+        "value": "(\"target_type\" = 'none' AND \"target_id\" IS NULL AND \"target_url\" IS NULL) OR (\"target_type\" = 'url' AND \"target_id\" IS NULL AND \"target_url\" ~ '^https://') OR (\"target_type\" IN ('provider', 'category', 'service') AND \"target_id\" IS NOT NULL AND \"target_url\" IS NULL)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "banners",
+        "name": "banners_counters_ck",
+        "value": "\"impressions\" >= 0 AND \"clicks\" >= 0",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"file_purpose\"]",
+      "set": {
+        "values": [
+          "avatar",
+          "provider_cover",
+          "provider_gallery",
+          "provider_document",
+          "chat_attachment",
+          "banner"
+        ]
+      }
+    }
+  ]
+}

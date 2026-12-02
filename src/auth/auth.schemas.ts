@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { otpCodeSchema } from '../common/otp.js';
 import { phoneSchema } from '../common/phone.js';
 import { textField } from '../common/text.js';
 import { passwordSchema } from './password-policy.js';
@@ -11,7 +12,7 @@ export type RequestOtp = z.infer<typeof requestOtpSchema>;
 export const verifyOtpSchema = z.strictObject({
   phone: phoneSchema,
   purpose: otpPurposeSchema,
-  code: z.string().regex(/^\d{6}$/, 'must be 6 digits'),
+  code: otpCodeSchema,
 });
 export type VerifyOtp = z.infer<typeof verifyOtpSchema>;
 
@@ -63,7 +64,7 @@ export const phoneStartSchema = z.strictObject({ phone: phoneSchema });
 
 export const phoneVerifySchema = z.strictObject({
   phone: phoneSchema,
-  code: z.string().regex(/^\d{6}$/, 'must be 6 digits'),
+  code: otpCodeSchema,
   /** From `auth/google` when the Google account isn't linked yet: links it to this phone's account. */
   googleLinkToken: linkToken.optional(),
 });

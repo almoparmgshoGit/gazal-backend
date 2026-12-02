@@ -1,14 +1,22 @@
 import { Injectable } from '@nestjs/common';
 import { AuthenticationStorage, type RefreshTokenRecord, type RefreshTokenStore } from '@nestjs/authentication';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, eq, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import type { Database } from '../db/database.js';
 import { refreshTokens, revokedTokenFamilies } from '../db/schema.js';
 
 /**
+ * A spent refresh token presented again within this window is a client retry, not theft: the app
+ * was reloaded or killed after the server rotated the token but before it saved the successor, or
+ * two requests raced. Without it, that client is signed out (its whole family revoked). Same idea as
+ * Auth0's "reuse interval" / Okta's grace period. The window runs from the first use and never moves.
+ */
+export const REFRESH_REUSE_GRACE_MS = 60_000;
+
+/**
  * Refresh tokens in Postgres (hashed ids only). `markRefreshTokenUsed` is a
- * single conditional UPDATE, so of two concurrent refreshes exactly one wins
- * and the other is treated as token theft (the whole family is revoked).
+ * single conditional UPDATE. Past the grace window a second use of a spent
+ * token is treated as theft (the whole family is revoked).
  */
 @Injectable()
 export class DrizzleRefreshTokenStore implements RefreshTokenStore {
@@ -22,6 +30,9 @@ export class DrizzleRefreshTokenStore implements RefreshTokenStore {
   async getRefreshToken(id: string): Promise<RefreshTokenRecord | undefined> {
     const [row] = await this.db.select().from(refreshTokens).where(eq(refreshTokens.id, id)).limit(1);
     if (!row) return undefined;
+    // Within the grace window a spent token reads as unspent, so the library rotates it again.
+    const inGrace = !!row.usedAt && Date.now() - row.usedAt.getTime() < REFRESH_REUSE_GRACE_MS;
+    if (inGrace) row.usedAt = null;
     return {
       id: row.id,
       familyId: row.familyId,
@@ -55,10 +66,13 @@ export class DrizzleRefreshTokenStore implements RefreshTokenStore {
   }
 
   async markRefreshTokenUsed(id: string, at: Date): Promise<boolean> {
+    // Unspent, or first spent less than the grace window ago (the first use time is kept, so the
+    // window can't be stretched by retrying).
+    const graceStart = new Date(at.getTime() - REFRESH_REUSE_GRACE_MS);
     const updated = await this.db
       .update(refreshTokens)
-      .set({ usedAt: at })
-      .where(and(eq(refreshTokens.id, id), isNull(refreshTokens.usedAt)))
+      .set({ usedAt: sql`coalesce(${refreshTokens.usedAt}, ${at})` })
+      .where(and(eq(refreshTokens.id, id), or(isNull(refreshTokens.usedAt), gt(refreshTokens.usedAt, graceStart))))
       .returning({ id: refreshTokens.id });
     return updated.length === 1;
   }

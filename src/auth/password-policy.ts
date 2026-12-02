@@ -34,5 +34,5 @@ export const passwordSchema = z
 
 export function passwordMatchesIdentity(password: string, ...identities: (string | null | undefined)[]) {
   const p = password.toLowerCase();
-  return identities.some((id) => id && id.length >= 3 && p.includes(id.toLowerCase().replace(/^\+966/, '')));
+  return identities.some((id) => id && id.length >= 3 && p.includes(id.toLowerCase().replace(/^\+(966)?/, '')));
 }

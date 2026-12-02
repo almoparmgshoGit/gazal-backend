@@ -4,7 +4,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, desc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
 import type { AuthUser } from '../auth/auth-user.js';
 import { passwordMatchesIdentity } from '../auth/password-policy.js';
-import { normalizeSaudiPhone } from '../common/phone.js';
+import { normalizePhone } from '../common/phone.js';
 import { escapeLike } from '../common/text.js';
 import { type Database, isUniqueViolation } from '../db/database.js';
 import { adminRoles, users } from '../db/schema.js';
@@ -161,7 +161,7 @@ export class StaffService {
     if (roleId) filters.push(eq(users.adminRoleId, roleId));
     if (status !== 'all') filters.push(eq(users.status, status));
     if (q) {
-      const phone = normalizeSaudiPhone(q);
+      const phone = normalizePhone(q);
       const like = `%${escapeLike(q)}%`;
       filters.push(
         phone

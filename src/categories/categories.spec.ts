@@ -37,7 +37,7 @@ describe('CategoriesService', () => {
 
   it('lists only visible categories for the app, from one cached read', async () => {
     const svc = make();
-    expect(await svc.publicList()).toEqual([{ slug: 'photographers', name: 'المصورين', description: undefined, icon: undefined }]);
+    expect(await svc.publicList()).toEqual([{ slug: 'photographers', name: 'المصورين', description: undefined, icon: undefined, imageUrl: null }]);
     await svc.all(); // cached: the fake db has nothing more queued
   });
 

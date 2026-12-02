@@ -22,7 +22,7 @@ import {
 } from '../db/schema.js';
 import { AuditService } from '../platform/audit.service.js';
 import { PlatformConfigService } from '../platform/platform-config.service.js';
-import { CategoriesService } from '../categories/categories.service.js';
+import { CategoriesService, categoryImageUrl } from '../categories/categories.service.js';
 import type { AdminProviderListQuery, AdminTeamListQuery } from './admin-ops.schemas.js';
 
 type Actor = { id: string; ip?: string };
@@ -401,6 +401,8 @@ export class AdminProvidersService {
         name: cat.name,
         description: cat.description,
         icon: cat.icon,
+        imageFileId: cat.imageFileId,
+        imageUrl: categoryImageUrl(cat.imageFileId),
         sortOrder: cat.sortOrder,
         isActive: cat.isActive,
         services: byS.get(slug)?.total ?? 0,

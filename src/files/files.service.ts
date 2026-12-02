@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import {
   BadRequestException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Inject,
@@ -30,6 +31,10 @@ const RULES: Record<FilePurpose, { kinds: DetectedType['kind'][]; maxBytes: numb
   provider_gallery: { kinds: ['image'], maxBytes: 5 * 1024 * 1024, isPublic: true },
   provider_document: { kinds: ['pdf', 'image'], maxBytes: 10 * 1024 * 1024, isPublic: false },
   chat_attachment: { kinds: ['pdf', 'image', 'audio'], maxBytes: 10 * 1024 * 1024, isPublic: false },
+  /** App banners (gazal-83): public images, uploaded only by staff who can manage banners. */
+  banner: { kinds: ['image'], maxBytes: 5 * 1024 * 1024, isPublic: true },
+  /** Category pictures: public images, uploaded only by staff who can manage categories. */
+  category_image: { kinds: ['image'], maxBytes: 5 * 1024 * 1024, isPublic: true },
 };
 const MAX_UPLOADS_PER_DAY = 200;
 
@@ -51,6 +56,8 @@ export class FilesService implements OnModuleInit {
 
   async upload(user: AuthUser, purpose: FilePurpose, bookingId: string | undefined, file: Express.Multer.File | undefined) {
     if (!file?.buffer?.length) throw new BadRequestException(['file: is required']);
+    if (purpose === 'banner' && !hasPermission(user, 'banners.manage')) throw new ForbiddenException();
+    if (purpose === 'category_image' && !hasPermission(user, 'categories.manage')) throw new ForbiddenException();
     const rule = RULES[purpose];
     if (file.size > rule.maxBytes || file.buffer.length > rule.maxBytes) {
       throw new HttpException('File too large', HttpStatus.PAYLOAD_TOO_LARGE);

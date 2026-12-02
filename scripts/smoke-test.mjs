@@ -6,6 +6,7 @@
 // Usage:
 //   1) TRUST_PROXY=1 npm start > server.log 2>&1      (TRUST_PROXY=1 lets the test simulate many client IPs)
 //   2) npm run smoke -- server.log                       (reads dev SMS codes from the server log)
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import pg from 'pg';
 
@@ -48,7 +49,7 @@ async function call(method, path, { token, body, headers = {}, raw, ip } = {}) {
 const rnd = () => String(Math.floor(10_000_000 + Math.random() * 89_999_999));
 const lastCode = (phone) => {
   const log = readFileSync(LOG, 'utf8');
-  const re = new RegExp(`dev SMS to \\${phone}\\] .*?(\\d{6})`, 'g');
+  const re = new RegExp(`dev SMS to \\${phone}\\] .*?(\\d{4})`, 'g');
   let m, code = null;
   while ((m = re.exec(log))) code = m[1];
   return code;
@@ -145,8 +146,15 @@ const rt1 = customer.tokens.refreshToken;
 r = await call('POST', '/auth/refresh', { body: { refreshToken: rt1 } });
 check('refresh rotates', r.status === 200 && r.json.refreshToken !== rt1);
 const rt2 = r.json.refreshToken;
+// Within the 60 s grace window a second use is a client retry (app reloaded mid-refresh), not theft.
 r = await call('POST', '/auth/refresh', { body: { refreshToken: rt1 } });
-check('reused refresh token → 401', r.status === 401);
+check('refresh retry within grace window → 200', r.status === 200 && r.json.refreshToken);
+// Past the window it is theft: push the first use back, then reuse.
+await db.query(`update refresh_tokens set used_at = now() - interval '2 minutes' where id = any($1)`, [
+  [createHash('sha256').update(rt1).digest('hex'), createHash('sha256').update(rt1).digest('base64url')],
+]);
+r = await call('POST', '/auth/refresh', { body: { refreshToken: rt1 } });
+check('reused refresh token after grace → 401', r.status === 401);
 r = await call('POST', '/auth/refresh', { body: { refreshToken: rt2 } });
 check('reuse revokes the whole family', r.status === 401);
 

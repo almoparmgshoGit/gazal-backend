@@ -55,7 +55,12 @@ export const envSchema = z
 
     PAYMENT_PROVIDER: z.enum(['mock']).default('mock'),
     PAYMENT_WEBHOOK_SECRET: secret(32),
-    SMS_PROVIDER: z.enum(['console']).default('console'),
+    SMS_PROVIDER: z.enum(['console', 'authentica']).default('console'),
+    /** Required for authentica: the API key from the application's page at https://portal.authentica.sa */
+    AUTHENTICA_API_KEY: z.string().min(10).optional(),
+    AUTHENTICA_METHOD: z.enum(['sms', 'whatsapp']).default('sms'),
+    /** The message template in the Authentica portal; Authentica uses template 1 when unset. */
+    AUTHENTICA_TEMPLATE_ID: z.coerce.number().int().positive().optional(),
 
     CORS_ORIGINS: csv,
     /** Number of reverse-proxy hops in front of the app (0 = none). Wrong values let clients spoof their IP. */
@@ -67,6 +72,9 @@ export const envSchema = z
     EXPO_ACCESS_TOKEN: z.string().min(1).optional(),
   })
   .superRefine((env, ctx) => {
+    if (env.SMS_PROVIDER === 'authentica' && !env.AUTHENTICA_API_KEY) {
+      ctx.addIssue({ code: 'custom', path: ['AUTHENTICA_API_KEY'], message: 'authentica SMS needs AUTHENTICA_API_KEY' });
+    }
     if (env.NODE_ENV !== 'production') return;
     // Development-only adapters must never run in production.
     if (env.PAYMENT_PROVIDER === 'mock') {

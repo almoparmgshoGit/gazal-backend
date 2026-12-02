@@ -46,6 +46,8 @@ export const createCategorySchema = z.strictObject({
   name: textField(2, 40),
   description: longTextField(0, 300).optional(),
   icon: z.enum(CATEGORY_ICONS).default('sparkles'),
+  /** A picture uploaded with purpose category_image; null = icon only. */
+  imageFileId: z.uuid().nullable().optional(),
   /** Hidden until the team is ready to show it in the app. */
   isActive: z.boolean().default(true),
 });
@@ -57,6 +59,8 @@ export const updateCategorySchema = z
     name: textField(2, 40).optional(),
     description: longTextField(0, 300).optional(),
     icon: z.enum(CATEGORY_ICONS).optional(),
+    /** null removes the picture (the icon stays). */
+    imageFileId: z.uuid().nullable().optional(),
     isActive: z.boolean().optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), 'Nothing to update');

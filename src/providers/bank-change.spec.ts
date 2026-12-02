@@ -15,7 +15,7 @@ const params = (where: unknown) => new PgDialect().sqlToQuery(where as SQL).para
 
 const otpWith = (results: unknown[]) => {
   const { db, calls, remaining } = fakeDb(results);
-  return { otp: new OtpService(db, env, { send: vi.fn() } as never), calls, remaining };
+  return { otp: new OtpService(db, env, { providerIssuesCodes: false, deliver: vi.fn(), check: vi.fn() } as never), calls, remaining };
 };
 const updates = (calls: { method: string }[]) => calls.filter((c) => c.method === 'update').length;
 
@@ -82,7 +82,7 @@ describe('OtpService.consumeCode (bank_change)', () => {
 
 describe('ProvidersService bank change', () => {
   const provider = { id: 'p1', ownerUserId: 'u1', status: 'approved', ibanLast4: '1111' };
-  const input = { bankName: 'الراجحي', accountHolderName: 'سعود العنزي', iban: 'SA0380000000608010167519', otpCode: '123456' };
+  const input = { bankName: 'الراجحي', accountHolderName: 'سعود العنزي', iban: 'SA0380000000608010167519', otpCode: '1234' };
   const make = (results: unknown[], otp: Partial<Record<'request' | 'consumeCode', ReturnType<typeof vi.fn>>>) => {
     const { db, calls, remaining } = fakeDb(results);
     const cipher = { encrypt: vi.fn(() => 'enc') };
@@ -96,7 +96,7 @@ describe('ProvidersService bank change', () => {
     expect(bankSchema.safeParse(input).success).toBe(true);
     expect(bankSchema.safeParse({ ...input, phone: '+966500000000' }).success).toBe(false);
     expect(bankSchema.safeParse({ ...input, currentPassword: 'x' }).success).toBe(false);
-    expect(bankSchema.safeParse({ ...input, otpCode: '12345' }).success).toBe(false);
+    expect(bankSchema.safeParse({ ...input, otpCode: '123' }).success).toBe(false);
   });
 
   it('the code goes to the phone stored on the account, and is never in the response', async () => {
@@ -129,7 +129,7 @@ describe('ProvidersService bank change', () => {
     const consumeCode = vi.fn(async () => undefined);
     const { svc, calls, cipher, audit, notifications, remaining } = make([[provider], [{ phone: PHONE }], []], { consumeCode });
     await expect(svc.updateBank('u1', input, '1.2.3.4')).resolves.toEqual({ ibanMasked: 'SA•• •••• •••• 7519' });
-    expect(consumeCode).toHaveBeenCalledWith(PHONE, 'bank_change', '123456');
+    expect(consumeCode).toHaveBeenCalledWith(PHONE, 'bank_change', '1234');
     expect(cipher.encrypt).toHaveBeenCalledWith(input.iban, 'providers.iban');
     expect(calls.find((c) => c.method === 'set')!.args[0]).toMatchObject({ ibanEnc: 'enc', ibanLast4: '7519', bankName: 'الراجحي' });
     expect(audit.record).toHaveBeenCalledWith(

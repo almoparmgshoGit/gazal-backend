@@ -1,5 +1,5 @@
 import { FieldCipher, safeEqual } from './crypto.util.js';
-import { maskPhone, normalizeSaudiPhone } from './phone.js';
+import { maskPhone, normalizePhone, normalizeSaudiPhone } from './phone.js';
 import { cleanText, escapeLike } from './text.js';
 import { ibanSchema, nationalIdSchema } from '../providers/providers.schemas.js';
 import { detectFileType } from '../files/file-sniff.js';
@@ -92,4 +92,15 @@ describe('envSchema', () => {
     expect(envSchema.safeParse({ ...good, NODE_ENV: 'development', JWT_ACCESS_SECRET: 'short' }).success).toBe(false);
     expect(envSchema.safeParse({ ...good, NODE_ENV: 'development', JWT_ACCESS_SECRET: 'change-me-'.repeat(5) }).success).toBe(false);
   });
+});
+
+describe('normalizePhone', () => {
+  it('keeps Saudi local spellings', () => expect(normalizePhone('0551234567')).toBe('+966551234567'));
+  it.each([
+    ['+971501234567', '+971501234567'],
+    ['00971501234567', '+971501234567'],
+    ['+965 5123 4567', '+96551234567'],
+  ])('accepts %s', (v, out) => expect(normalizePhone(v)).toBe(out));
+  it.each(['0451234567', '+966114567890', '971501234567', '+12', ''])('rejects %s', (v) => expect(normalizePhone(v)).toBeNull());
+  it('masks other countries', () => expect(maskPhone('+971501234567')).toBe('+971 ••• 567'));
 });

@@ -288,7 +288,7 @@ Changing where payouts go is confirmed by a one-time SMS code sent to the accoun
 
 ### POST /provider/bank/otp — User with a provider profile · 3 per 10 min
 
-No body. Sends a 6-digit `bank_change` code to the phone stored on the caller's account. There is no phone in the request: the number can't be chosen.
+No body. Sends a 4-digit `bank_change` code to the phone stored on the caller's account. There is no phone in the request: the number can't be chosen.
 
 Response 200:
 

@@ -5,9 +5,11 @@ import { AuthorizationModule } from '@nestjs/authorization';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AdminModule } from './admin/admin.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { BannersModule } from './banners/banners.module.js';
 import { BookingsModule } from './bookings/bookings.module.js';
 import { CatalogModule } from './catalog/catalog.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
+import { LocationsModule } from './locations/locations.module.js';
 import { ChatModule } from './chat/chat.module.js';
 import { CouponsModule } from './coupons/coupons.module.js';
 import { HttpErrorFilter } from './common/http-error.filter.js';
@@ -35,6 +37,7 @@ import { WorkerModule } from './worker/worker.module.js';
     DatabaseModule,
     RealtimeBusModule,
     CategoriesModule,
+    LocationsModule,
     AuthenticationModule.forRootAsync({
       inject: [ENV],
       useFactory: (env: Env) => ({
@@ -71,6 +74,7 @@ import { WorkerModule } from './worker/worker.module.js';
     FilesModule,
     AdminModule,
     ServiceCatalogModule,
+    BannersModule,
     StaffModule,
     IntegrationsModule,
     HealthModule,

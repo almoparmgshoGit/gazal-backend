@@ -1,0 +1,119 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "dc60a561-9453-461c-969b-9d1fcf590a8d",
+  "prevIds": [
+    "6ef3476b-ba1a-4022-9191-0acbf5d48ea8"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "file_purpose"
+      ],
+      "writes": [
+        "s|enum|public.file_purpose"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "categories",
+        "image_file_id"
+      ],
+      "writes": [
+        "s|col|public.categories.image_file_id",
+        "n|col|public.categories.image_file_id",
+        "e|col|public.categories.image_file_id"
+      ],
+      "reads": [
+        "n|tbl|public.categories",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "categories"
+      ],
+      "writes": [
+        "s|fk|public.categories.categories_image_file_id_files_id_fkey",
+        "n|fk|public.categories.categories_image_file_id_files_id_fkey",
+        "e|fk|public.categories.categories_image_file_id_files_id_fkey",
+        "n|con|public.categories.categories_image_file_id_files_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.categories",
+        "n|sch|public",
+        "n|tbl|public.files",
+        "n|sch|public",
+        "n|col|public.categories.image_file_id",
+        "n|col|public.files.id",
+        "e|uniqueness|public.files.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "categories",
+        "name": "image_file_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "categories",
+        "name": "categories_image_file_id_files_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "image_file_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "files",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"file_purpose\"]",
+      "set": {
+        "values": [
+          "avatar",
+          "provider_cover",
+          "provider_gallery",
+          "provider_document",
+          "chat_attachment",
+          "banner",
+          "category_image"
+        ]
+      }
+    }
+  ]
+}

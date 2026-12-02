@@ -8,7 +8,8 @@ import { JwtAuth } from './jwt-auth.provider.js';
 import { OtpService } from './otp.service.js';
 import { DrizzleRefreshTokenStore } from './refresh-token.store.js';
 import { RolesPolicy } from './roles.policy.js';
-import { ConsoleSmsSender, SMS_SENDER } from './sms.sender.js';
+import { AuthenticaSmsSender, ConsoleSmsSender, SMS_SENDER } from './sms.sender.js';
+import { ENV, type Env } from '../config/env.js';
 
 @Module({
   imports: [PlatformModule, IntegrationsModule],
@@ -20,7 +21,14 @@ import { ConsoleSmsSender, SMS_SENDER } from './sms.sender.js';
     JwtAuth,
     DrizzleRefreshTokenStore,
     RolesPolicy,
-    { provide: SMS_SENDER, useClass: ConsoleSmsSender },
+    {
+      provide: SMS_SENDER,
+      inject: [ENV],
+      useFactory: (env: Env) =>
+        env.SMS_PROVIDER === 'authentica'
+          ? new AuthenticaSmsSender(env.AUTHENTICA_API_KEY!, env.AUTHENTICA_METHOD, env.AUTHENTICA_TEMPLATE_ID)
+          : new ConsoleSmsSender(),
+    },
   ],
   exports: [RolesPolicy, OtpService],
 })

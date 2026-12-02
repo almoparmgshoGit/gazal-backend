@@ -3,7 +3,7 @@ import { TokenService } from '@nestjs/authentication';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, desc, eq, ilike, isNotNull, isNull, or, sql, type SQL } from 'drizzle-orm';
 import { toSar } from '../common/money.js';
-import { normalizeSaudiPhone } from '../common/phone.js';
+import { normalizePhone } from '../common/phone.js';
 import type { PageQuery } from '../common/schemas.js';
 import { escapeLike } from '../common/text.js';
 import type { Database } from '../db/database.js';
@@ -105,7 +105,7 @@ export class AdminService {
     if (status === 'paused') filters.push(isNotNull(users.customerPausedAt));
     if (status === 'suspended') filters.push(eq(users.status, 'suspended'));
     if (q) {
-      const phone = normalizeSaudiPhone(q);
+      const phone = normalizePhone(q);
       filters.push(
         phone
           ? eq(users.phone, phone)
@@ -186,7 +186,7 @@ export class AdminService {
   // ───────── Users ─────────
 
   async listUsers(q: string | undefined, { page, limit }: PageQuery) {
-    const phone = q ? normalizeSaudiPhone(q) : null;
+    const phone = q ? normalizePhone(q) : null;
     const where = q
       ? phone
         ? eq(users.phone, phone)

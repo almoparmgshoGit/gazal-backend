@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, UnauthorizedExcepti
 import { PasswordHasher, TokenService } from '@nestjs/authentication';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, eq, sql } from 'drizzle-orm';
-import { normalizeSaudiPhone } from '../common/phone.js';
+import { normalizePhone } from '../common/phone.js';
 import { type Database, isUniqueViolation, pgConstraint } from '../db/database.js';
 import { users } from '../db/schema.js';
 import { AuditService } from '../platform/audit.service.js';
@@ -168,7 +168,7 @@ export class AuthService {
   }
 
   private async findCredentials(identifier: string) {
-    const phone = normalizeSaudiPhone(identifier);
+    const phone = normalizePhone(identifier);
     const key = identifier.trim().toLowerCase();
     const where = phone ? eq(users.phone, phone) : key.includes('@') ? eq(users.email, key) : eq(users.username, key);
     const [row] = await this.db

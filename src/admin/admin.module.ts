@@ -4,6 +4,8 @@ import { BookingsModule } from '../bookings/bookings.module.js';
 import { NotificationsModule } from '../notifications/notifications.module.js';
 import { PlatformModule } from '../platform/platform.module.js';
 import { ProvidersModule } from '../providers/providers.module.js';
+import { AdminCustomersController } from './admin-customers.controller.js';
+import { AdminCustomersService } from './admin-customers.service.js';
 import { AdminBookingsService } from './admin-bookings.service.js';
 import { AdminOpsController } from './admin-ops.controller.js';
 import { AdminProviderMgmtController } from './admin-provider-mgmt.controller.js';
@@ -16,7 +18,7 @@ import { OverviewService } from './overview.service.js';
 
 @Module({
   imports: [AuthModule, BookingsModule, NotificationsModule, PlatformModule, ProvidersModule],
-  controllers: [AdminController, AdminOpsController, AdminProviderMgmtController],
-  providers: [AdminService, OverviewService, AdminProvidersService, AdminBookingsService, AdminReviewsService, AdminProviderMgmtService],
+  controllers: [AdminController, AdminOpsController, AdminProviderMgmtController, AdminCustomersController],
+  providers: [AdminService, OverviewService, AdminProvidersService, AdminBookingsService, AdminReviewsService, AdminProviderMgmtService, AdminCustomersService],
 })
 export class AdminModule {}

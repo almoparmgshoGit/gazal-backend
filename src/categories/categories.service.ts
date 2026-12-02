@@ -1,9 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { asc, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import type { Subscription } from 'rxjs';
 import { isUniqueViolation, pgErrorCode, type Database, type DbOrTx } from '../db/database.js';
-import { categories, discountCodes } from '../db/schema.js';
+import { categories, discountCodes, files } from '../db/schema.js';
 import { AuditService } from '../platform/audit.service.js';
 import { RealtimeBus } from '../realtime/realtime.bus.js';
 import type { CreateCategoryInput, ReorderCategoriesInput, UpdateCategoryInput } from './categories.schemas.js';
@@ -55,7 +55,7 @@ export class CategoriesService implements OnModuleInit, OnModuleDestroy {
   async publicList() {
     return (await this.all())
       .filter((c) => c.isActive)
-      .map((c) => ({ slug: c.slug, name: c.name, description: c.description, icon: c.icon }));
+      .map((c) => ({ slug: c.slug, name: c.name, description: c.description, icon: c.icon, imageUrl: categoryImageUrl(c.imageFileId) }));
   }
 
   async get(slug: string) {
@@ -83,6 +83,7 @@ export class CategoriesService implements OnModuleInit, OnModuleDestroy {
   // ───────── Writes (dashboard, categories.manage) ─────────
 
   async create(actor: Actor, input: CreateCategoryInput) {
+    if (input.imageFileId) await this.requireImage(input.imageFileId);
     const [last] = await this.db.select({ max: sql<number>`coalesce(max(${categories.sortOrder}), 0)::int` }).from(categories);
     try {
       const row = await this.db.transaction(async (tx) => {
@@ -93,6 +94,7 @@ export class CategoriesService implements OnModuleInit, OnModuleDestroy {
             name: input.name,
             description: input.description ?? '',
             icon: input.icon,
+            imageFileId: input.imageFileId ?? null,
             isActive: input.isActive,
             sortOrder: Math.min(32_000, (last?.max ?? 0) + 10), // new ones go last
           })
@@ -114,6 +116,7 @@ export class CategoriesService implements OnModuleInit, OnModuleDestroy {
 
   async update(actor: Actor, slug: string, input: UpdateCategoryInput) {
     const changes = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)) as UpdateCategoryInput;
+    if (changes.imageFileId) await this.requireImage(changes.imageFileId);
     try {
       return await this.db.transaction(async (tx) => {
         const [c] = await tx.update(categories).set(changes).where(eq(categories.slug, slug)).returning();
@@ -182,9 +185,22 @@ export class CategoriesService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** A category picture must be an uploaded file with purpose category_image (any staff member's upload). */
+  private async requireImage(fileId: string) {
+    const [file] = await this.db
+      .select({ id: files.id })
+      .from(files)
+      .where(and(eq(files.id, fileId), eq(files.purpose, 'category_image')))
+      .limit(1);
+    if (!file) throw new BadRequestException(['imageFileId: unknown image']);
+  }
+
   /** Clears every instance's cache and tells connected clients, once `tx` commits. */
   async changed(tx: DbOrTx) {
     this.cache = null;
     await this.realtime.publish({ t: 'catalog.changed' }, tx);
   }
 }
+
+/** Public URL of a category picture (relative to the API base, like every file), or null. */
+export const categoryImageUrl = (fileId: string | null | undefined) => (fileId ? `/files/${fileId}` : null);

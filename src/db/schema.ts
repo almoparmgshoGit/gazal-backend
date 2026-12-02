@@ -47,6 +47,8 @@ export const categories = pgTable(
     name: text().notNull(),
     description: text().notNull().default(''),
     icon: text().notNull().default('sparkles'),
+    /** Optional picture (files, purpose category_image): the app shows it instead of the icon. */
+    imageFileId: uuid('image_file_id').references((): AnyPgColumn => files.id, { onDelete: 'set null' }),
     sortOrder: smallint('sort_order').notNull().default(0),
     isActive: boolean('is_active').notNull().default(true),
     createdAt: createdAt(),
@@ -57,6 +59,59 @@ export const categories = pgTable(
     check('categories_slug_ck', sql`${t.slug} ~ '^[a-z][a-z0-9_]{1,39}$'`),
   ],
 );
+/**
+ * Countries the app works in, managed from the dashboard. `code` is ISO
+ * 3166-1 alpha-2; `dialCode` is the calling code without "+". Only active
+ * countries' numbers may receive sign-in codes, and only their cities show in
+ * the app. `nationalMin/MaxLength` bound the digits after the calling code.
+ */
+export const countries = pgTable(
+  'countries',
+  {
+    code: text().primaryKey(),
+    name: text().notNull(),
+    dialCode: text('dial_code').notNull(),
+    flag: text().notNull().default(''),
+    nationalMinLength: smallint('national_min_length').notNull().default(8),
+    nationalMaxLength: smallint('national_max_length').notNull().default(10),
+    sortOrder: smallint('sort_order').notNull().default(0),
+    isActive: boolean('is_active').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('countries_dial_code_uq').on(t.dialCode),
+    uniqueIndex('countries_name_uq').on(sql`lower(${t.name})`),
+    check('countries_code_ck', sql`${t.code} ~ '^[A-Z]{2}$'`),
+    check('countries_dial_code_ck', sql`${t.dialCode} ~ '^[1-9][0-9]{0,3}$'`),
+    check(
+      'countries_national_length_ck',
+      sql`${t.nationalMinLength} BETWEEN 4 AND 14 AND ${t.nationalMaxLength} BETWEEN ${t.nationalMinLength} AND 14`,
+    ),
+  ],
+);
+
+/**
+ * Cities customers and providers pick from. `users.city` and `providers.city`
+ * keep the name as text, so renaming or hiding a city never breaks old rows.
+ */
+export const cities = pgTable(
+  'cities',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    countryCode: text('country_code')
+      .notNull()
+      .references(() => countries.code, { onDelete: 'restrict', onUpdate: 'cascade' }),
+    name: text().notNull(),
+    region: text().notNull().default(''),
+    sortOrder: smallint('sort_order').notNull().default(0),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('cities_country_name_uq').on(t.countryCode, sql`lower(${t.name})`), index('cities_country_idx').on(t.countryCode, t.sortOrder)],
+);
+
 export const providerStatus = pgEnum('provider_status', ['pending', 'approved', 'rejected', 'paused']);
 export const providerGender = pgEnum('provider_gender', ['men', 'women', 'both']);
 export const pricingModel = pgEnum('pricing_model', ['packages', 'staff_capacity']);
@@ -92,6 +147,8 @@ export const filePurpose = pgEnum('file_purpose', [
   'provider_gallery',
   'provider_document',
   'chat_attachment',
+  'banner',
+  'category_image',
 ]);
 export const ledgerType = pgEnum('ledger_type', ['booking_credit', 'booking_reversal', 'payout']);
 export const ledgerStatus = pgEnum('ledger_status', ['pending', 'settled', 'cancelled']);
@@ -973,4 +1030,52 @@ export const providerServices = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.providerId, t.serviceId] }), index('provider_services_service_idx').on(t.serviceId)],
+);
+
+// ───────────────────────────── Banners (owner: gazal-83) ─────────────────────────────
+
+export const bannerPlacement = pgEnum('banner_placement', ['home_hero', 'home_secondary', 'category_top']);
+export const bannerTarget = pgEnum('banner_target', ['none', 'provider', 'category', 'service', 'url']);
+
+/**
+ * Promotional banners shown in the app, managed from the dashboard.
+ * Visible when `isActive` and now is inside [startsAt, endsAt) (null = open-ended).
+ * `targetId` is a provider/service uuid or a category slug, by `targetType`;
+ * `targetUrl` is https only. `category` limits a `category_top` banner to one
+ * category (null = every category). Counters are approximate statistics.
+ */
+export const banners = pgTable(
+  'banners',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    title: text().notNull(),
+    subtitle: text().notNull().default(''),
+    imageFileId: uuid('image_file_id')
+      .notNull()
+      .references(() => files.id, { onDelete: 'restrict' }),
+    placement: bannerPlacement().notNull().default('home_hero'),
+    category: text().references((): AnyPgColumn => categories.slug, { onDelete: 'restrict', onUpdate: 'cascade' }),
+    targetType: bannerTarget('target_type').notNull().default('none'),
+    targetId: text('target_id'),
+    targetUrl: text('target_url'),
+    startsAt: timestamp('starts_at', { withTimezone: true }),
+    endsAt: timestamp('ends_at', { withTimezone: true }),
+    isActive: boolean('is_active').notNull().default(true),
+    sortOrder: smallint('sort_order').notNull().default(0),
+    impressions: integer().notNull().default(0),
+    clicks: integer().notNull().default(0),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('banners_placement_idx').on(t.placement, t.isActive, t.sortOrder),
+    check('banners_window_ck', sql`${t.endsAt} IS NULL OR ${t.startsAt} IS NULL OR ${t.endsAt} > ${t.startsAt}`),
+    check(
+      'banners_target_ck',
+      sql`(${t.targetType} = 'none' AND ${t.targetId} IS NULL AND ${t.targetUrl} IS NULL) OR (${t.targetType} = 'url' AND ${t.targetId} IS NULL AND ${t.targetUrl} ~ '^https://') OR (${t.targetType} IN ('provider', 'category', 'service') AND ${t.targetId} IS NOT NULL AND ${t.targetUrl} IS NULL)`,
+    ),
+    check('banners_counters_ck', sql`${t.impressions} >= 0 AND ${t.clicks} >= 0`),
+  ],
 );

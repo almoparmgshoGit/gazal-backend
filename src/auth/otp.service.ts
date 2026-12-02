@@ -1,4 +1,13 @@
-import { BadRequestException, HttpException, HttpStatus, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { randomInt } from 'node:crypto';
 import { and, desc, eq, gt, isNull, lt, sql } from 'drizzle-orm';
@@ -6,6 +15,8 @@ import { ENV, type Env } from '../config/env.js';
 import { hmacSha256, randomToken, safeEqual, sha256 } from '../common/crypto.util.js';
 import { type Database, type DbOrTx, LOCK_NS, tryXactLock } from '../db/database.js';
 import { otpCodes, users } from '../db/schema.js';
+import { OTP_LENGTH } from '../common/otp.js';
+import { LocationsService } from '../locations/locations.service.js';
 import { SMS_SENDER, type SmsSender } from './sms.sender.js';
 
 export type OtpPurpose = 'register' | 'login' | 'reset_password' | 'auth' | 'bank_change';
@@ -20,7 +31,7 @@ const MAX_PER_IP_PER_HOUR = 20;
 /**
  * One-time codes by SMS.
  *
- * - Codes are 6 random digits (CSPRNG), stored only as an HMAC with a server
+ * - Codes are OTP_LENGTH random digits (CSPRNG), stored only as an HMAC with a server
  *   pepper, valid 5 minutes, at most 5 guesses each (atomic counter), single use.
  * - A correct code yields a one-time *verification ticket* that the next step
  *   (register, reset, OTP sign-in) must present: the server, not the client,
@@ -32,10 +43,13 @@ const MAX_PER_IP_PER_HOUR = 20;
  */
 @Injectable()
 export class OtpService {
+  private readonly logger = new Logger('OTP');
+
   constructor(
     @InjectDrizzle() private readonly db: Database,
     @Inject(ENV) private readonly env: Env,
     @Inject(SMS_SENDER) private readonly sms: SmsSender,
+    private readonly locations: LocationsService,
   ) {}
 
   private get exposeDevCode() {
@@ -43,18 +57,32 @@ export class OtpService {
   }
 
   async request(phone: string, purpose: OtpPurpose, ip: string | undefined) {
+    // Only numbers of countries switched on in the dashboard get codes (also caps SMS toll fraud).
+    await this.locations.assertPhoneAllowed(phone);
     const now = new Date();
     const eligible = await this.isEligible(phone, purpose);
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const providerCodes = this.sms.providerIssuesCodes;
+    // With a provider that makes its own code (Authentica) this server never sees it: the stored
+    // hash is of a random value, and the check goes to the provider.
+    const code = providerCodes ? null : String(randomInt(0, 10 ** OTP_LENGTH)).padStart(OTP_LENGTH, '0');
 
     // Serialised per phone: two parallel requests can't both pass the cooldown.
     await this.db.transaction(async (tx) => {
       if (!(await tryXactLock(tx, LOCK_NS.otp, phone))) throw tooMany(RESEND_COOLDOWN_S);
       await this.checkLimits(tx, phone, purpose, ip, now);
+      if (providerCodes && eligible) {
+        // The provider keeps one live code per phone, whatever it was for, and a new send replaces it.
+        // Retire every pending row of this phone, so a code is only ever accepted for the purpose it
+        // was requested for. Decoys (nothing sent) leave the owner's pending code alone.
+        await tx
+          .update(otpCodes)
+          .set({ consumedAt: now })
+          .where(and(eq(otpCodes.phone, phone), isNull(otpCodes.consumedAt)));
+      }
       await tx.insert(otpCodes).values({
         phone,
         purpose,
-        codeHash: this.hashCode(phone, purpose, eligible ? code : randomToken(16)),
+        codeHash: this.hashCode(phone, purpose, eligible && code !== null ? code : randomToken(16)),
         delivered: eligible,
         expiresAt: new Date(now.getTime() + CODE_TTL_MS),
         requestIp: ip ?? null,
@@ -66,7 +94,15 @@ export class OtpService {
         purpose === 'bank_change'
           ? `رمز تأكيد تغيير الحساب البنكي في جزل: ${code}\nإن لم تطلبه فلا تشاركه مع أحد وتواصل مع الدعم. صالح ٥ دقائق.`
           : `رمز التحقق في جزل: ${code}\nلا تشاركه مع أحد. صالح ٥ دقائق.`;
-      await this.sms.send(phone, text);
+      if (providerCodes) {
+        // Not awaited: the answer must take as long for an unknown number (no send) as for a real one.
+        // A failed send looks like a code that never arrived; the user can ask again after the cooldown.
+        void this.sms.deliver(phone, null, text).catch((error: unknown) => {
+          this.logger.error(`Code delivery failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+        });
+      } else {
+        await this.sms.deliver(phone, code, text);
+      }
     }
 
     // Opportunistic cleanup of old rows.
@@ -135,9 +171,7 @@ export class OtpService {
       .returning({ codeHash: otpCodes.codeHash, delivered: otpCodes.delivered });
     if (!counted) throw invalidCode();
 
-    if (!counted.delivered || !safeEqual(counted.codeHash, this.hashCode(phone, purpose, code))) {
-      throw invalidCode();
-    }
+    if (!(await this.codeMatches(counted, phone, purpose, code))) throw invalidCode();
 
     const ticket = randomToken(32);
     const [consumed] = await this.db
@@ -174,7 +208,7 @@ export class OtpService {
       .where(and(eq(otpCodes.id, row.id), lt(otpCodes.attempts, MAX_ATTEMPTS), isNull(otpCodes.consumedAt)))
       .returning({ codeHash: otpCodes.codeHash, delivered: otpCodes.delivered, attempts: otpCodes.attempts });
     if (!counted) throw tooManyAttempts();
-    if (!counted.delivered || !safeEqual(counted.codeHash, this.hashCode(phone, purpose, code))) {
+    if (!(await this.codeMatches(counted, phone, purpose, code))) {
       throw counted.attempts >= MAX_ATTEMPTS ? tooManyAttempts() : new BadRequestException('Verification code is incorrect');
     }
 
@@ -214,6 +248,21 @@ export class OtpService {
     // Phone-first sign-in: new numbers (sign-up) and active accounts (sign-in); suspended ones get a decoy.
     if (purpose === 'auth') return !existing || existing.status === 'active';
     return !!existing && existing.status === 'active';
+  }
+
+  /**
+   * Decoys never match. With a provider that makes the codes, the provider decides; the attempt was
+   * already counted, so an outage can't be used to guess for free (503, the code stays as it was).
+   */
+  private async codeMatches(row: { codeHash: string; delivered: boolean }, phone: string, purpose: OtpPurpose, code: string) {
+    if (!row.delivered) return false;
+    if (!this.sms.providerIssuesCodes) return safeEqual(row.codeHash, this.hashCode(phone, purpose, code));
+    try {
+      return await this.sms.check(phone, code);
+    } catch (error: unknown) {
+      this.logger.error(`Code check failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+      throw new ServiceUnavailableException('Verification is unavailable right now, try again shortly');
+    }
   }
 
   private hashCode(phone: string, purpose: OtpPurpose, code: string) {

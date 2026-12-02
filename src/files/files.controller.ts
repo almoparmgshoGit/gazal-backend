@@ -21,7 +21,7 @@ import { parseId } from '../common/schemas.js';
 import { FilesService } from './files.service.js';
 
 const uploadBody = z.strictObject({
-  purpose: z.enum(['avatar', 'provider_cover', 'provider_gallery', 'provider_document', 'chat_attachment']),
+  purpose: z.enum(['avatar', 'provider_cover', 'provider_gallery', 'provider_document', 'chat_attachment', 'banner', 'category_image']),
   bookingId: z.uuid().optional(),
 });
 

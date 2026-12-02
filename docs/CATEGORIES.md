@@ -55,3 +55,12 @@ Categories used to be a fixed Postgres enum. They are now the `categories` table
 Moving a provider to another category stays on `PATCH /admin/providers/:id/profile` `{ category, reason }`.
 
 Error codes (`code` in the error body): `category_slug_taken`, `category_name_taken` (409), `category_in_use`, `category_used_by_coupon` (409 on delete), `category_order_stale` (400 on reorder: refetch), `service_name_conflict` (409 on move).
+
+## Category pictures (gazal-83, migration `20261202093928_category_images`)
+
+- `categories.image_file_id` (nullable, FK `files.id` ON DELETE SET NULL). Optional; when set the app shows the picture instead of the icon (the icon stays as fallback).
+- Upload: `POST /files` multipart `purpose=category_image` (public image, JPEG/PNG/WebP ≤ 5 MB, needs `categories.manage`, else 403). Square ~512×512 recommended.
+- `POST /admin/categories` and `PATCH /admin/categories/:slug` accept `imageFileId: uuid | null` (null on PATCH removes the picture). The file must have purpose `category_image` → otherwise 400 `imageFileId: unknown image`. Writes go through the same transaction + audit + `catalog.changed` as other category edits.
+- `GET /categories` (public) items: `{ slug, name, description, icon, imageUrl }`, `imageUrl` = `/files/<id>` (relative to the API base) or null.
+- `GET /admin/categories` adds `imageFileId` and `imageUrl`; `GET /admin/categories/all` returns rows incl. `imageFileId`.
+- Deleting a category keeps its image file (files are never hard-deleted); nothing else references it.
