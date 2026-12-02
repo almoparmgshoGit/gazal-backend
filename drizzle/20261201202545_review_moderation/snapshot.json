@@ -1,0 +1,115 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e70c0b27-58ff-4780-855e-829bff1dd1e2",
+  "prevIds": [
+    "c70a5e33-501e-4364-bf32-b5a7253bfa8d"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "reviews",
+        "hidden_at"
+      ],
+      "writes": [
+        "s|col|public.reviews.hidden_at",
+        "n|col|public.reviews.hidden_at",
+        "e|col|public.reviews.hidden_at"
+      ],
+      "reads": [
+        "n|tbl|public.reviews",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "reviews",
+        "hidden_by"
+      ],
+      "writes": [
+        "s|col|public.reviews.hidden_by",
+        "n|col|public.reviews.hidden_by",
+        "e|col|public.reviews.hidden_by"
+      ],
+      "reads": [
+        "n|tbl|public.reviews",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "reviews",
+        "hidden_reason"
+      ],
+      "writes": [
+        "s|col|public.reviews.hidden_reason",
+        "n|col|public.reviews.hidden_reason",
+        "e|col|public.reviews.hidden_reason"
+      ],
+      "reads": [
+        "n|tbl|public.reviews",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reviews",
+        "name": "hidden_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reviews",
+        "name": "hidden_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "reviews",
+        "name": "hidden_reason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

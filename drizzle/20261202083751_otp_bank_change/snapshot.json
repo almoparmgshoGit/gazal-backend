@@ -1,0 +1,40 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b6011d92-4ea0-4d5b-98d2-a0664643a214",
+  "prevIds": [
+    "b6ef12c4-30ee-4efe-a67e-5a5a3a0904d9"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "otp_purpose"
+      ],
+      "writes": [
+        "s|enum|public.otp_purpose"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"otp_purpose\"]",
+      "set": {
+        "values": [
+          "register",
+          "login",
+          "reset_password",
+          "auth",
+          "bank_change"
+        ]
+      }
+    }
+  ]
+}
