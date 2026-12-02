@@ -51,7 +51,7 @@ try {
      ON CONFLICT (phone) DO UPDATE SET username = EXCLUDED.username, password_hash = EXCLUDED.password_hash,
        is_admin = true, admin_role_id = (SELECT id FROM admin_roles WHERE is_owner), staff_since = coalesce(users.staff_since, now()), password_changed_at = now(), failed_login_count = 0, locked_until = NULL
      RETURNING id, (xmax = 0) AS created`,
-    [phone, username],
+    [phone, username, passwordHash],
   );
   await client.query(`INSERT INTO audit_logs (action, entity_type, entity_id, metadata) VALUES ($1, 'user', $2, $3)`, [
     'cli.admin_created',
