@@ -59,8 +59,9 @@ describe('ServiceCatalogService.move', () => {
     const { db, calls } = fakeDb(results);
     const audit = { record: vi.fn() };
     const notifications = { notify: vi.fn() };
-    const svc = new ServiceCatalogService(db, audit as never, notifications as never, categories as never);
-    return { svc, calls, audit, notifications };
+    const realtime = { publish: vi.fn(async () => undefined) };
+    const svc = new ServiceCatalogService(db, audit as never, notifications as never, categories as never, realtime as never);
+    return { svc, calls, audit, notifications, realtime };
   }
 
   const moving = [
@@ -93,6 +94,11 @@ describe('ServiceCatalogService.move', () => {
     expect(notes.find((n) => n.userId === 'u1')?.body).toContain('2 خدمات');
     expect(t.audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'admin.services_moved' }), expect.anything());
     expect(categories.changed).toHaveBeenCalled();
+    // Each detached provider once (p1 lost two services), so the app refetches it.
+    expect(t.realtime.publish.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
+      { t: 'provider.changed', providerId: 'p1' },
+      { t: 'provider.changed', providerId: 'p2' },
+    ]);
   });
 
   it('keeps assignments when asked', async () => {

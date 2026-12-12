@@ -11,6 +11,7 @@ import { auditLogs, bookings, payments, payouts, providerLedger, providers, user
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { AuditService } from '../platform/audit.service.js';
 import { PlatformConfigService } from '../platform/platform-config.service.js';
+import { RealtimeBus } from '../realtime/realtime.bus.js';
 import type { ConfigInput } from './admin.schemas.js';
 
 type Actor = { id: string; ip?: string };
@@ -23,6 +24,7 @@ export class AdminService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly tokens: TokenService,
+    private readonly realtime: RealtimeBus,
   ) {}
 
   // ───────── Platform config ─────────
@@ -51,6 +53,7 @@ export class AdminService {
     });
     const after = await this.getConfig();
     await this.audit.record({ actorUserId: actor.id, action: 'admin.config_updated', entityType: 'platform_config', entityId: '1', metadata: { before, after }, ip: actor.ip });
+    await this.realtime.publish({ t: 'config.changed' });
     return after;
   }
 
@@ -86,6 +89,7 @@ export class AdminService {
       throw new ConflictException(`Cannot ${action} a ${exists.status} provider`);
     }
     await this.audit.record({ actorUserId: actor.id, action: `admin.provider_${action}`, entityType: 'provider', entityId: id, metadata: { reason }, ip: actor.ip });
+    await this.realtime.publish({ t: 'provider.changed', providerId: p.id }); // shown, hidden or re-listed in the app
     const texts = {
       approve: ['تم اعتماد حسابك', 'أصبح بإمكانك استقبال الطلبات الآن'],
       reject: ['لم يتم اعتماد الطلب', reason ?? 'راجع البيانات وأعد التقديم'],

@@ -65,5 +65,13 @@ export type BusEvent =
   | { t: 'support.typing'; ticketId: string; ownerUserId: string; side: 'user' | 'staff'; userId: string; name: string | null }
   /** Categories or the services catalog changed: caches clear and every client refetches. */
   | { t: 'catalog.changed' }
+  /**
+   * A provider's public data changed (profile, offer, schedule, busy dates,
+   * gallery, status, services, rating): every client refetches that provider
+   * and the lists it appears in. Id only, nothing private.
+   */
+  | { t: 'provider.changed'; providerId: string }
+  /** Settings behind `GET /config/public` (or the platform config) changed: caches clear and clients refetch. */
+  | { t: 'config.changed' }
   /** A user's access changed (suspended, role edited, password changed): their sockets re-check at once. */
   | { t: 'user.recheck'; userId: string };

@@ -29,6 +29,8 @@ Every frame, both ways, is JSON `{ "event": string, "data": object }`. Max 16 KB
 | `notification.new` | `{ id, role, kind, title, body, bookingId, createdAt }` | the recipient (also staff for `role: "admin"` notifications) |
 | `notification.refresh` | `{ roles }` | every app user (an admin broadcast went out: refetch the bell) |
 | `catalog.updated` | `{}` | everyone: categories or the services catalog changed (see CATEGORIES.md): refetch them |
+| `provider.updated` | `{ providerId }` | everyone: that provider's public data changed (profile, packages, add-ons, staff pricing, schedule, busy dates, gallery, status, services, rating): refetch it and the lists it appears in |
+| `config.updated` | `{}` | everyone: `GET /config/public` (integrations) or the platform config changed: refetch it |
 | `chat.message` | `{ bookingId, message: { id, seq, senderUserId, senderRole, senderName, type, text, fileId, createdAt } }` | the booking's chat members, sender included (`mine = senderUserId === me`). `text: null` → refetch `afterSeq`. |
 | `chat.read` | `{ bookingId, userId, seq }` | chat members |
 | `chat.typing` | `{ bookingId, userId, role, name }` | chat members except the typer. Show for ~4 s. |

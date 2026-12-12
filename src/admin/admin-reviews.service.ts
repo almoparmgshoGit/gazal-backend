@@ -6,6 +6,7 @@ import { escapeLike } from '../common/text.js';
 import type { Database } from '../db/database.js';
 import { bookings, providers, reviews, users } from '../db/schema.js';
 import { AuditService } from '../platform/audit.service.js';
+import { RealtimeBus } from '../realtime/realtime.bus.js';
 import type { AdminReviewListQuery } from './admin-ops.schemas.js';
 
 type Actor = { id: string; ip?: string };
@@ -21,6 +22,7 @@ export class AdminReviewsService {
   constructor(
     @InjectDrizzle() private readonly db: Database,
     private readonly audit: AuditService,
+    private readonly realtime: RealtimeBus,
   ) {}
 
   async list(q: AdminReviewListQuery) {
@@ -143,6 +145,7 @@ export class AdminReviewsService {
         // down and inflate the average on the way back up.
         .set({ ratingSum: sql`${providers.ratingSum} - ${r.rating}`, ratingCount: sql`${providers.ratingCount} - 1` })
         .where(eq(providers.id, r.providerId));
+      await this.realtime.publish({ t: 'provider.changed', providerId: r.providerId }, tx); // rating and reviews changed
       await this.audit.record(
         { actorUserId: actor.id, action: 'admin.review_hidden', entityType: 'review', entityId: id, metadata: { reason, rating: r.rating, providerId: r.providerId }, ip: actor.ip },
         tx,
@@ -163,6 +166,7 @@ export class AdminReviewsService {
         .update(providers)
         .set({ ratingSum: sql`${providers.ratingSum} + ${r.rating}`, ratingCount: sql`${providers.ratingCount} + 1` })
         .where(eq(providers.id, r.providerId));
+      await this.realtime.publish({ t: 'provider.changed', providerId: r.providerId }, tx); // rating and reviews changed
       await this.audit.record(
         { actorUserId: actor.id, action: 'admin.review_unhidden', entityType: 'review', entityId: id, metadata: { rating: r.rating, providerId: r.providerId }, ip: actor.ip },
         tx,

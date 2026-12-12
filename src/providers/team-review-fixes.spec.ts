@@ -174,7 +174,7 @@ describe('F3/F4/F5 worker view', () => {
 describe('F3 progress does not reveal the event day', () => {
   const make = (participant: unknown) => {
     const { db, calls } = fakeDb([]);
-    const svc = new BookingsService(db, { requireParticipant: vi.fn().mockResolvedValue(participant) } as never, {} as never, {} as never, notifications() as never, {} as never);
+    const svc = new BookingsService(db, { requireParticipant: vi.fn().mockResolvedValue(participant) } as never, {} as never, {} as never, notifications() as never, {} as never, {} as never);
     return { svc, calls };
   };
   const future = addDays(todayInRiyadh(), 5);
@@ -253,7 +253,7 @@ describe('F12 booking requires a price for every requested role', () => {
       sabbabUnitPrice: 0,
     };
     const { db } = fakeDb([[provider], [], [], []]);
-    const svc = new BookingsService(db, {} as never, {} as never, {} as never, {} as never, {} as never);
+    const svc = new BookingsService(db, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
     const input = { providerId: 'p1', eventDate: addDays(todayInRiyadh(), 10), startTime: '18:00', qahwajiCount: 1, sabbabCount: 2, addOnIds: [] };
     const err = (await svc.quote({ id: 'c1' } as never, input as never).catch((e: unknown) => e)) as BadRequestException;
     expect(err).toBeInstanceOf(BadRequestException);
@@ -317,7 +317,7 @@ describe('F14 assigned workers hear about cancellations', () => {
     const { db, remaining } = fakeDb([[b], [{ ownerUserId: 'u1' }], [workers[0]], [{ name: 'x', category: 'y', coverFileId: null }], [{ name: 'سارة' }], []]);
     const notif = notifications();
     const access = { requireParticipant: vi.fn().mockResolvedValue({ role: 'customer', booking: bookingRow({ status: 'accepted' }) }) };
-    const svc = new BookingsService(db, access as never, { release: vi.fn() } as never, {} as never, notif as never, {} as never);
+    const svc = new BookingsService(db, access as never, { release: vi.fn() } as never, {} as never, notif as never, {} as never, {} as never);
     await svc.cancel({ id: 'c1' } as never, 'b1', 'تغير الموعد');
     expect(notif.notify).toHaveBeenLastCalledWith([expect.objectContaining({ userId: 'w1', kind: 'task_cancelled' })], expect.anything());
     expect(remaining()).toBe(0);
@@ -326,7 +326,7 @@ describe('F14 assigned workers hear about cancellations', () => {
   it('admin cancel notifies the team', async () => {
     const { db, remaining } = fakeDb([[bookingRow({ status: 'cancelled', paidAt: null })], [{ ownerUserId: 'u1' }], [workers[1]]]);
     const notif = notifications();
-    const svc = new BookingsService(db, {} as never, { release: vi.fn() } as never, {} as never, notif as never, { record: vi.fn() } as never);
+    const svc = new BookingsService(db, {} as never, { release: vi.fn() } as never, {} as never, notif as never, { record: vi.fn() } as never, {} as never);
     await svc.adminCancel({ id: 'a1' }, 'b1', 'حجز مكرر');
     expect(notif.notify).toHaveBeenCalledWith([expect.objectContaining({ userId: 'w2', kind: 'task_cancelled' })], expect.anything());
     expect(remaining()).toBe(0);
@@ -419,7 +419,7 @@ describe('A me(): worker memberships carry their permissions', () => {
 describe('C GET /worker/tasks scope', () => {
   const run = async (scope?: 'upcoming' | 'past') => {
     const { db, calls } = fakeDb([[], [{ total: 7 }]]);
-    const svc = new BookingsService(db, {} as never, {} as never, {} as never, {} as never, {} as never);
+    const svc = new BookingsService(db, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
     const out = await svc.listForWorker('w1', { page: 1, limit: 20 }, scope);
     const wheres = calls.filter((c) => c.method === 'where').map((c) => render(c.args[0]));
     const order = calls.find((c) => c.method === 'orderBy')!.args.map((a) => render(a).sql).join(', ');

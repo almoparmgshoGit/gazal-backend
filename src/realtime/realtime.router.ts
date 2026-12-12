@@ -15,7 +15,8 @@ import { RealtimeRegistry } from './realtime.registry.js';
  *    workers, and staff with `bookings.view`;
  *  - a booking chat: the same people, workers only with `canMessageCustomer`;
  *  - a support ticket: its owner and staff with `support.view`;
- *  - a notification: its one recipient.
+ *  - a notification: its one recipient;
+ *  - catalog, provider and config changes (ids only): every socket.
  */
 @Injectable()
 export class RealtimeRouter implements OnModuleInit, OnModuleDestroy {
@@ -109,6 +110,12 @@ export class RealtimeRouter implements OnModuleInit, OnModuleDestroy {
       }
       case 'catalog.changed':
         this.registry.toAll({ event: 'catalog.updated', data: {} });
+        return;
+      case 'provider.changed':
+        this.registry.toAll({ event: 'provider.updated', data: { providerId: event.providerId } });
+        return;
+      case 'config.changed':
+        this.registry.toAll({ event: 'config.updated', data: {} });
         return;
       case 'user.recheck':
         await this.registry.recheckUsers([event.userId]);

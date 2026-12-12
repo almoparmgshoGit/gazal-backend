@@ -88,7 +88,7 @@ describe('ProvidersService bank change', () => {
     const cipher = { encrypt: vi.fn(() => 'enc') };
     const audit = { record: vi.fn() };
     const notifications = { notify: vi.fn() };
-    const svc = new ProvidersService(db, cipher as never, {} as never, otp as never, audit as never, {} as never, notifications as never, {} as never);
+    const svc = new ProvidersService(db, cipher as never, {} as never, otp as never, audit as never, {} as never, notifications as never, {} as never, { publish: vi.fn() } as never);
     return { svc, calls, remaining, cipher, audit, notifications };
   };
 

@@ -7,6 +7,7 @@ import { banners, providers, providerServices, services } from '../db/schema.js'
 import { NotificationsService, type NewNotification } from '../notifications/notifications.service.js';
 import { AuditService } from '../platform/audit.service.js';
 import { CategoriesService } from '../categories/categories.service.js';
+import { RealtimeBus } from '../realtime/realtime.bus.js';
 import type {
   CreateServiceInput,
   MoveServicesInput,
@@ -39,7 +40,13 @@ export class ServiceCatalogService {
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
     private readonly categories: CategoriesService,
+    private readonly realtime: RealtimeBus,
   ) {}
+
+  /** Tells every client these providers' services changed, once `tx` commits. */
+  private async providersChanged(providerIds: Iterable<string>, tx: Tx) {
+    for (const providerId of new Set(providerIds)) await this.realtime.publish({ t: 'provider.changed', providerId }, tx);
+  }
 
   /** Columns of the `Service` response; `providersCount` is a correlated count (one query, no N+1). */
   private readonly serviceColumns = {
@@ -238,6 +245,7 @@ export class ServiceCatalogService {
           await this.notifications.notify(notes, tx);
         }
         await this.categories.changed(tx);
+        await this.providersChanged(providerIds, tx);
         return { id, detachedAssignments: providerIds.length };
       });
     } catch (error) {
@@ -354,6 +362,7 @@ export class ServiceCatalogService {
         tx,
       );
       await this.categories.changed(tx);
+      await this.providersChanged(detach.map((d) => d.providerId), tx);
       return report;
     };
 
@@ -441,6 +450,7 @@ export class ServiceCatalogService {
         body: `${addedSet.has(p.id) ? 'أُضيفت إلى خدماتك' : 'أُزيلت من خدماتك'} خدمة «${service.name}»: ${input.reason}`,
       }));
       await this.notifications.notify(notes, tx);
+      await this.providersChanged([...added, ...removed], tx);
       return { added: added.length, removed: removed.length };
     });
   }
@@ -521,6 +531,7 @@ export class ServiceCatalogService {
         },
         tx,
       );
+      await this.providersChanged([providerId], tx);
       return { added: added.length, removed: removed.length };
     });
   }

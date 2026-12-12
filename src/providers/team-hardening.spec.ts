@@ -306,7 +306,7 @@ describe('BookingsService team actions', () => {
     const { db, calls, remaining } = fakeDb(results);
     const notif = notifications();
     const access = { requireParticipant: vi.fn().mockResolvedValue(participant) };
-    const svc = new BookingsService(db, access as never, {} as never, {} as never, notif as never, {} as never);
+    const svc = new BookingsService(db, access as never, {} as never, {} as never, notif as never, {} as never, {} as never);
     return { svc, calls, remaining, notif, access };
   };
   const user = { id: 'u1', phone: '+966500000000' } as never;

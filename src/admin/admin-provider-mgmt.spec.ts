@@ -102,6 +102,7 @@ describe('AdminProviderMgmtService writes', () => {
       replaceSchedule: vi.fn().mockResolvedValue([]),
       addBusyDate: vi.fn().mockResolvedValue(undefined),
       removeBusyDate: vi.fn().mockResolvedValue(undefined),
+      changed: vi.fn().mockResolvedValue(undefined),
       calendar: vi.fn(),
     };
     const audit = { record: vi.fn().mockResolvedValue(undefined) };
@@ -194,6 +195,15 @@ describe('AdminProviderMgmtService writes', () => {
       expect.anything(),
     );
     expect(t.notifications.notify).toHaveBeenCalledTimes(1);
+    expect(t.providers.changed).not.toHaveBeenCalled(); // ProvidersService.updateProfile announces it (no duplicate)
+    expect(t.remaining()).toBe(0);
+  });
+
+  it('profile: a category-only change announces provider.changed in the transaction', async () => {
+    const t = make([[current], [{ id: 'p1' }]]);
+    await t.svc.updateProfile(actor, 'p1', { category: 'corners', reason });
+    expect(t.providers.updateProfile).not.toHaveBeenCalled();
+    expect(t.providers.changed).toHaveBeenCalledExactlyOnceWith('p1', expect.anything());
     expect(t.remaining()).toBe(0);
   });
 
@@ -290,7 +300,7 @@ describe('POST admin/providers (create provider from the dashboard)', () => {
 
   const make = (results: unknown[]) => {
     const { db, calls, remaining } = fakeDb(results);
-    const providers = { submitApplication: vi.fn().mockResolvedValue({ id: 'p-new', status: 'pending' }) };
+    const providers = { submitApplication: vi.fn().mockResolvedValue({ id: 'p-new', status: 'pending' }), changed: vi.fn().mockResolvedValue(undefined) };
     const audit = { record: vi.fn().mockResolvedValue(undefined) };
     const notifications = { notify: vi.fn().mockResolvedValue(undefined) };
     const svc = new AdminProviderMgmtService(db, providers as never, audit as never, notifications as never, {} as never, { requireActive: async (s: string) => ({ slug: s }), requireExisting: async (s: string) => ({ slug: s, name: s }), changed: async () => undefined } as never);
@@ -404,6 +414,7 @@ describe('POST admin/providers (create provider from the dashboard)', () => {
       expect.objectContaining({ metadata: { ownerCreated: true, status: 'approved', reason } }),
       expect.anything(),
     );
+    expect(t.providers.changed).toHaveBeenCalledExactlyOnceWith('p-new', expect.anything()); // approved: now listed in the app
     expect(t.remaining()).toBe(0);
   });
 

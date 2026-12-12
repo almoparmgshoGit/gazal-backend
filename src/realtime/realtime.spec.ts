@@ -97,6 +97,7 @@ describe('RealtimeRouter', () => {
       toUsers: (ids: Iterable<string>, frame: Frame) => sent.push({ to: [...ids], frame }),
       toStaff: (perm: string, frame: Frame) => sent.push({ to: `staff:${perm}`, frame }),
       toAppUsers: (frame: Frame) => sent.push({ to: 'app', frame }),
+      toAll: (frame: Frame) => sent.push({ to: 'all', frame }),
       recheckUsers: vi.fn(),
     } as unknown as RealtimeRegistry;
     const { db } = fakeDb(results);
@@ -127,6 +128,16 @@ describe('RealtimeRouter', () => {
     sent.length = 0;
     await router.route({ t: 'support.typing', ticketId: USER, ownerUserId: customer, side: 'staff', userId: owner, name: 'نورة' });
     expect(sent.map((s) => s.to)).toEqual([[customer], 'staff:support.view']);
+  });
+
+  it('broadcasts provider and config changes to everyone, ids only, without a database read', async () => {
+    const { router, sent } = setup([]); // no queued result: a query would fail the test
+    await router.route({ t: 'provider.changed', providerId: USER });
+    await router.route({ t: 'config.changed' });
+    expect(sent).toEqual([
+      { to: 'all', frame: { event: 'provider.updated', data: { providerId: USER } } },
+      { to: 'all', frame: { event: 'config.updated', data: {} } },
+    ]);
   });
 
   it('does nothing when nobody is connected', async () => {

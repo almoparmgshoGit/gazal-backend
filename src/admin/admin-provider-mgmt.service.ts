@@ -146,6 +146,7 @@ export class AdminProviderMgmtService {
             .where(and(eq(providers.id, id), eq(providers.status, 'pending')))
             .returning({ id: providers.id });
           if (approved.length === 0) throw new ConflictException('Provider could not be approved');
+          await this.providers.changed(id, tx); // now listed in the app
         }
 
         await this.audit.record(
@@ -221,6 +222,8 @@ export class AdminProviderMgmtService {
           .where(and(eq(providers.id, providerId), inArray(providers.status, [...EDITABLE_STATUSES]), ne(providers.category, category)))
           .returning({ id: providers.id });
         if (updated.length === 0) throw new ConflictException('Category can not be changed in the current provider status');
+        // ProvidersService.updateProfile already announced the change when it ran.
+        if (Object.keys(profileChanges).length === 0) await this.providers.changed(providerId, tx);
       }
       await this.trail(actor, current, 'profile_updated', fields, reason, 'عدّلت الإدارة بيانات ملفك', tx);
     });

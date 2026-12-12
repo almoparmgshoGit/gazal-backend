@@ -69,8 +69,9 @@ describe('ServiceCatalogService writes', () => {
     const { db, calls, remaining } = fakeDb(results);
     const audit = { record: vi.fn().mockResolvedValue(undefined) };
     const notifications = { notify: vi.fn().mockResolvedValue(undefined) };
-    const svc = new ServiceCatalogService(db, audit as never, notifications as never, { requireActive: async (s: string) => ({ slug: s }), requireExisting: async (s: string) => ({ slug: s, name: s }), changed: async () => undefined } as never);
-    return { svc, db, audit, notifications, calls, remaining };
+    const realtime = { publish: vi.fn().mockResolvedValue(undefined) };
+    const svc = new ServiceCatalogService(db, audit as never, notifications as never, { requireActive: async (s: string) => ({ slug: s }), requireExisting: async (s: string) => ({ slug: s, name: s }), changed: async () => undefined } as never, realtime as never);
+    return { svc, db, audit, notifications, realtime, calls, remaining };
   };
 
   it('service → providers: a provider outside the category is a 400 naming it, nothing written', async () => {
@@ -116,6 +117,12 @@ describe('ServiceCatalogService writes', () => {
     expect(tx).toBe(t.db);
     expect(notes.map((n) => n.userId)).toEqual(['owner-1', 'owner-2']);
     expect(notes.every((n) => n.role === 'provider' && n.kind === 'services_updated')).toBe(true);
+    // Both providers changed for the app, announced in the same transaction.
+    expect(t.realtime.publish.mock.calls.map((c) => c[0])).toEqual([
+      { t: 'provider.changed', providerId: uuid(1) },
+      { t: 'provider.changed', providerId: uuid(2) },
+    ]);
+    expect(t.realtime.publish.mock.calls.every((c) => c[1] === t.db)).toBe(true);
     expect(t.remaining()).toBe(0);
   });
 
@@ -149,6 +156,8 @@ describe('ServiceCatalogService writes', () => {
     // Both run in the same transaction as the change (fakeDb's transaction hands back the same object).
     expect(t.audit.record.mock.calls[0][1]).toBe(t.db);
     expect(t.notifications.notify.mock.calls[0][1]).toBe(t.db);
+    expect(t.realtime.publish.mock.calls.map((c) => c[0])).toEqual([{ t: 'provider.changed', providerId: 'p1' }]);
+    expect(t.realtime.publish.mock.calls[0][1]).toBe(t.db);
     expect(t.remaining()).toBe(0);
   });
 
@@ -156,6 +165,7 @@ describe('ServiceCatalogService writes', () => {
     const t = make([[provider], [{ serviceId: uuid(1) }]]);
     await expect(t.svc.replaceProviderServices(actor, 'p1', { serviceIds: [uuid(1)], reason })).resolves.toEqual({ added: 0, removed: 0 });
     expect(t.audit.record).not.toHaveBeenCalled();
+    expect(t.realtime.publish).not.toHaveBeenCalled(); // nothing changed, nothing announced
     const r = make([[{ ...provider, status: 'rejected' }]]);
     await expect(r.svc.replaceProviderServices(actor, 'p1', { serviceIds: [], reason })).rejects.toBeInstanceOf(BadRequestException);
   });
@@ -190,6 +200,10 @@ describe('ServiceCatalogService writes', () => {
     expect(tx).toBe(t.db);
     expect(notes.map((n) => n.userId)).toEqual(['owner-1']);
     expect(notes[0].kind).toBe('services_updated');
+    expect(t.realtime.publish.mock.calls.map((c) => c[0])).toEqual([
+      { t: 'provider.changed', providerId: uuid(1) },
+      { t: 'provider.changed', providerId: uuid(2) },
+    ]);
     expect(t.remaining()).toBe(0);
   });
 

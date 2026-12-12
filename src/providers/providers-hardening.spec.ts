@@ -55,8 +55,9 @@ describe('ProvidersService hardening', () => {
   const provider = { id: 'p1', ownerUserId: 'u1', status: 'approved', pricingModel: 'staff_capacity' };
   const make = (results: unknown[]) => {
     const { db, remaining, calls } = fakeDb(results);
-    const svc = new ProvidersService(db, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never);
-    return { svc, remaining, calls };
+    const realtime = { publish: vi.fn().mockResolvedValue(undefined) };
+    const svc = new ProvidersService(db, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, realtime as never);
+    return { svc, db, remaining, calls, realtime };
   };
 
   it('a staff-priced provider cannot store packages (nobody could book them)', async () => {
@@ -79,5 +80,48 @@ describe('ProvidersService hardening', () => {
     await expect(good.svc.reorderGallery('u1', [b, a])).resolves.toEqual({ galleryFileIds: [b, a] });
     expect(good.calls.filter((x) => x.method === 'update')).toHaveLength(2);
     expect(good.remaining()).toBe(0);
+    expect(bad.realtime.publish).not.toHaveBeenCalled();
+    expect(good.realtime.publish.mock.calls.map((c) => c[0])).toEqual([{ t: 'provider.changed', providerId: 'p1' }]);
+    expect(good.realtime.publish.mock.calls[0][1]).toBe(good.db);
+  });
+});
+
+describe('ProvidersService announces public changes (provider.changed)', () => {
+  const provider = { id: 'p1', ownerUserId: 'u1', status: 'approved', pricingModel: 'staff_capacity' };
+  const make = (results: unknown[]) => {
+    const { db, remaining } = fakeDb(results);
+    const realtime = { publish: vi.fn().mockResolvedValue(undefined) };
+    const svc = new ProvidersService(db, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never, realtime as never);
+    return { svc, db, remaining, realtime };
+  };
+  const announced = (t: ReturnType<typeof make>) => {
+    expect(t.realtime.publish.mock.calls.map((c) => c[0])).toEqual([{ t: 'provider.changed', providerId: 'p1' }]);
+    expect(t.realtime.publish.mock.calls[0][1]).toBe(t.db); // same db as the write
+  };
+
+  it('schedule, busy dates and gallery removal publish with the caller\'s db (the admin transaction)', async () => {
+    const schedule = make([[provider], [], []]);
+    await schedule.svc.replaceSchedule('u1', { days: [{ weekday: 0, isOpen: true, start: '16:00', end: '23:00' }] } as never, schedule.db);
+    announced(schedule);
+
+    const tomorrow = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    const busy = make([[provider], []]);
+    await busy.svc.addBusyDate('u1', tomorrow, busy.db);
+    announced(busy);
+
+    const free = make([[provider], []]);
+    await free.svc.removeBusyDate('u1', tomorrow, free.db);
+    announced(free);
+
+    const gallery = make([[provider], []]);
+    await gallery.svc.removeGalleryImage('u1', '0d9f3b1e-6c1a-4f43-9b3c-2a1f0e9d8c7b');
+    announced(gallery);
+    for (const t of [schedule, busy, free, gallery]) expect(t.remaining()).toBe(0);
+  });
+
+  it('a refused edit announces nothing', async () => {
+    const t = make([[{ ...provider, pricingModel: 'packages' }]]);
+    await expect(t.svc.updateStaffPricing('u1', {} as never)).rejects.toBeInstanceOf(BadRequestException);
+    expect(t.realtime.publish).not.toHaveBeenCalled();
   });
 });

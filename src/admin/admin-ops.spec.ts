@@ -65,7 +65,7 @@ describe('admin booking cancel', () => {
       notifications: { notify: vi.fn().mockResolvedValue(undefined) },
       audit: audit(),
     };
-    const svc = new BookingsService(db, {} as never, deps.discounts as never, {} as never, deps.notifications as never, deps.audit as never);
+    const svc = new BookingsService(db, {} as never, deps.discounts as never, {} as never, deps.notifications as never, deps.audit as never, {} as never);
     return { svc, deps, remaining };
   };
 
@@ -109,7 +109,7 @@ describe('admin booking status change', () => {
       notifications: { notify: vi.fn().mockResolvedValue(undefined) },
       audit: audit(),
     };
-    const svc = new BookingsService(db, {} as never, deps.discounts as never, {} as never, deps.notifications as never, deps.audit as never);
+    const svc = new BookingsService(db, {} as never, deps.discounts as never, {} as never, deps.notifications as never, deps.audit as never, {} as never);
     return { svc, deps, calls, remaining };
   };
   const booking = { id: 'b1', code: 'DY-100001', status: 'completed', customerId: 'c1', providerId: 'p1' };
@@ -166,38 +166,44 @@ describe('admin booking status change', () => {
 
 describe('review moderation', () => {
   it('hiding removes the rating from the provider and is audited', async () => {
+    const bus = { publish: vi.fn() };
     const { db, calls, remaining } = fakeDb([[{ id: 'r1', rating: 2, providerId: 'p1', hiddenAt: new Date(), hiddenReason: 'إساءة' }], []]);
     const a = audit();
-    const out = await new AdminReviewsService(db, a as never).hide({ id: 'admin1' }, 'r1', 'إساءة');
+    const out = await new AdminReviewsService(db, a as never, bus as never).hide({ id: 'admin1' }, 'r1', 'إساءة');
     expect(out).toMatchObject({ id: 'r1', hidden: true });
     expect(calls.filter((c) => c.method === 'update')).toHaveLength(2); // the review, then the provider's rating
     expect(a.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'admin.review_hidden' }), expect.anything());
+    expect(bus.publish.mock.calls.map((c) => c[0])).toEqual([{ t: 'provider.changed', providerId: 'p1' }]);
+    expect(bus.publish.mock.calls[0][1]).toBe(db); // the app refetches the rating
     expect(remaining()).toBe(0);
   });
   it('hiding twice is a conflict (the rating is never subtracted twice)', async () => {
     const { db } = fakeDb([[], [{ id: 'r1' }]]);
-    await expect(new AdminReviewsService(db, audit() as never).hide({ id: 'a' }, 'r1', 'إساءة')).rejects.toBeInstanceOf(ConflictException);
+    await expect(new AdminReviewsService(db, audit() as never, { publish: vi.fn() } as never).hide({ id: 'a' }, 'r1', 'إساءة')).rejects.toBeInstanceOf(ConflictException);
   });
   it('unknown review is 404', async () => {
     const { db } = fakeDb([[], []]);
-    await expect(new AdminReviewsService(db, audit() as never).unhide({ id: 'a' }, 'r1')).rejects.toBeInstanceOf(NotFoundException);
+    await expect(new AdminReviewsService(db, audit() as never, { publish: vi.fn() } as never).unhide({ id: 'a' }, 'r1')).rejects.toBeInstanceOf(NotFoundException);
   });
   it('unhiding adds the rating back and is audited', async () => {
+    const bus = { publish: vi.fn() };
     const { db, calls, remaining } = fakeDb([[{ id: 'r1', rating: 4, providerId: 'p1', hiddenAt: null, hiddenReason: null }], []]);
     const a = audit();
-    const out = await new AdminReviewsService(db, a as never).unhide({ id: 'admin1' }, 'r1');
+    const out = await new AdminReviewsService(db, a as never, bus as never).unhide({ id: 'admin1' }, 'r1');
     expect(out).toEqual({ id: 'r1', hidden: false, hiddenAt: null, hiddenReason: null });
     expect(calls.filter((c) => c.method === 'update')).toHaveLength(2);
     expect(a.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'admin.review_unhidden' }), expect.anything());
+    expect(bus.publish.mock.calls.map((c) => c[0])).toEqual([{ t: 'provider.changed', providerId: 'p1' }]);
+    expect(bus.publish.mock.calls[0][1]).toBe(db); // the app refetches the rating
     expect(remaining()).toBe(0);
   });
   it('unhiding a visible review is a conflict (the rating is never added twice)', async () => {
     const { db } = fakeDb([[], [{ id: 'r1' }]]);
-    await expect(new AdminReviewsService(db, audit() as never).unhide({ id: 'a' }, 'r1')).rejects.toBeInstanceOf(ConflictException);
+    await expect(new AdminReviewsService(db, audit() as never, { publish: vi.fn() } as never).unhide({ id: 'a' }, 'r1')).rejects.toBeInstanceOf(ConflictException);
   });
   it('list on an empty table: null average, zero distribution, platform scope', async () => {
     const { db } = fakeDb([[], [{ total: 0 }], [{ visible: 0, hidden: 0, withComment: 0, average: null }], []]);
-    const out = await new AdminReviewsService(db, audit() as never).list(adminReviewListQuery.parse({}));
+    const out = await new AdminReviewsService(db, audit() as never, { publish: vi.fn() } as never).list(adminReviewListQuery.parse({}));
     expect(out).toMatchObject({ total: 0, items: [], summary: { scope: 'platform', average: null, distribution: { 1: 0, 5: 0 } } });
   });
   it('list maps a hidden anonymous review: real author for admins, moderator shown', async () => {
@@ -207,7 +213,7 @@ describe('review moderation', () => {
     };
     const row = { r, authorName: 'سارة علي', providerName: 'لقطة', providerCategory: 'photographers', bookingCode: 'DY-1', eventDate: '2026-12-01', moderatorName: 'خالد' };
     const { db } = fakeDb([[row], [{ total: 1 }], [{ visible: 0, hidden: 1, withComment: 0, average: null }], []]);
-    const out = await new AdminReviewsService(db, audit() as never).list(adminReviewListQuery.parse({ providerId: '3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b' }));
+    const out = await new AdminReviewsService(db, audit() as never, { publish: vi.fn() } as never).list(adminReviewListQuery.parse({ providerId: '3f1c2b4a-5d6e-4f70-8a9b-0c1d2e3f4a5b' }));
     expect(out.summary.scope).toBe('provider');
     expect(out.items[0]).toMatchObject({ author: { name: 'سارة علي' }, shownAs: 'عميل جزل', hidden: true, hiddenBy: { id: 'm1', name: 'خالد' } });
   });

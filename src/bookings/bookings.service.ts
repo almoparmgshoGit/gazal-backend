@@ -44,6 +44,7 @@ import { bookingView } from './booking.view.js';
 import type { CreateBooking, RatingInput, RejectBooking } from './bookings.schemas.js';
 import { DiscountsService } from './discounts.service.js';
 import { priceBooking, type PriceBreakdown } from './pricing.js';
+import { RealtimeBus } from '../realtime/realtime.bus.js';
 
 const MAX_OPEN_REQUESTS_PER_CUSTOMER = 5;
 export { ADMIN_CANCELLABLE };
@@ -72,6 +73,7 @@ export class BookingsService {
     private readonly config: PlatformConfigService,
     private readonly notifications: NotificationsService,
     private readonly audit: AuditService,
+    private readonly realtime: RealtimeBus,
   ) {}
 
   // ───────────────────────────── Customer: quote & create ─────────────────────────────
@@ -589,6 +591,7 @@ export class BookingsService {
         .update(providers)
         .set({ ratingSum: sql`${providers.ratingSum} + ${input.rating}`, ratingCount: sql`${providers.ratingCount} + 1` })
         .where(eq(providers.id, b.providerId));
+      await this.realtime.publish({ t: 'provider.changed', providerId: b.providerId }, tx); // new rating and review
       await this.notifyProviderOwner(tx, b, 'new_review', 'تقييم جديد', `حصلت على ${input.rating} نجوم على الحجز ${b.code}`);
       await this.notifications.notifyAdmins(
         {

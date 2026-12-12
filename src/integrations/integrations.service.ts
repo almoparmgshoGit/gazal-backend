@@ -1,6 +1,7 @@
-import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { eq } from 'drizzle-orm';
+import type { Subscription } from 'rxjs';
 import { FIELD_CIPHER, type FieldCipher } from '../common/crypto.util.js';
 import type { Database } from '../db/database.js';
 import {
@@ -9,6 +10,7 @@ import {
   type MapsPublicSettings,
   type MapsSecretSettings,
 } from '../db/schema.js';
+import { RealtimeBus } from '../realtime/realtime.bus.js';
 import type { IntegrationsPatch } from './integrations.schemas.js';
 
 export type MapsProvider = 'none' | 'google' | 'mapbox';
@@ -46,14 +48,27 @@ const hint = (s?: string) => (s ? `…${s.slice(-4)}` : null);
 
 /** Keys for Google sign-in and maps, managed by the owner from the dashboard. */
 @Injectable()
-export class IntegrationsService {
+export class IntegrationsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(IntegrationsService.name);
   private cache?: { at: number; value: IntegrationsConfig };
+  private sub: Subscription | null = null;
 
   constructor(
     @InjectDrizzle() private readonly db: Database,
     @Inject(FIELD_CIPHER) private readonly cipher: FieldCipher,
+    private readonly realtime: RealtimeBus,
   ) {}
+
+  /** A change saved on any instance clears this one's cache too. */
+  onModuleInit() {
+    this.sub = this.realtime.events$.subscribe((e) => {
+      if (e.t === 'config.changed') this.cache = undefined;
+    });
+  }
+
+  onModuleDestroy() {
+    this.sub?.unsubscribe();
+  }
 
   async config(): Promise<IntegrationsConfig> {
     if (this.cache && Date.now() - this.cache.at < CACHE_MS) return this.cache.value;
@@ -189,6 +204,7 @@ export class IntegrationsService {
       })
       .where(eq(integrationSettings.id, 1));
     this.cache = undefined;
+    await this.realtime.publish({ t: 'config.changed' }); // apps refetch GET /config/public
     return this.adminView();
   }
 }

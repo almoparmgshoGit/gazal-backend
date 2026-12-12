@@ -40,6 +40,7 @@ import type {
   StaffPricingInput,
 } from './providers.schemas.js';
 import { CategoriesService } from '../categories/categories.service.js';
+import { RealtimeBus } from '../realtime/realtime.bus.js';
 
 export type Provider = typeof providers.$inferSelect;
 const MAX_GALLERY = 20;
@@ -55,7 +56,13 @@ export class ProvidersService {
     private readonly config: PlatformConfigService,
     private readonly notifications: NotificationsService,
     private readonly categories: CategoriesService,
+    private readonly realtime: RealtimeBus,
   ) {}
+
+  /** Tells every client that this provider's public data changed, once `db` commits (at once on the pool). */
+  async changed(providerId: string, db: DbOrTx = this.db) {
+    await this.realtime.publish({ t: 'provider.changed', providerId }, db);
+  }
 
   /** The caller's own provider profile; 404 when they have none. Optional status gate. */
   async requireOwn(userId: string, statuses?: Provider['status'][], db: DbOrTx = this.db): Promise<Provider> {
@@ -224,6 +231,7 @@ export class ProvidersService {
     const p = await this.requireOwn(userId, ['approved', 'paused', 'pending'], db);
     if (input.coverFileId) await this.files.requireOwned(userId, input.coverFileId, 'provider_cover');
     await db.update(providers).set(input).where(eq(providers.id, p.id));
+    await this.changed(p.id, db);
     return this.getOwn(userId, db);
   }
 
@@ -319,6 +327,7 @@ export class ProvidersService {
         }
       }
     });
+    await this.changed(p.id, db);
     return this.getOwn(userId, db);
   }
 
@@ -340,6 +349,7 @@ export class ProvidersService {
         }
       }
     });
+    await this.changed(p.id, db);
     return this.getOwn(userId, db);
   }
 
@@ -347,6 +357,7 @@ export class ProvidersService {
     const p = await this.requireOwn(userId, ['approved', 'paused', 'pending'], db);
     if (p.pricingModel !== 'staff_capacity') throw new BadRequestException('Provider uses package pricing');
     await db.update(providers).set(input).where(eq(providers.id, p.id));
+    await this.changed(p.id, db);
     return this.getOwn(userId, db);
   }
 
@@ -356,6 +367,7 @@ export class ProvidersService {
       await tx.delete(providerSchedule).where(eq(providerSchedule.providerId, p.id));
       await tx.insert(providerSchedule).values(input.days.map((d) => ({ ...d, providerId: p.id })));
     });
+    await this.changed(p.id, db);
     return input.days;
   }
 
@@ -364,11 +376,13 @@ export class ProvidersService {
     const today = todayInRiyadh();
     if (date < today || date > addDays(today, 365)) throw new BadRequestException(['date: must be within the next year']);
     await db.insert(providerBusyDates).values({ providerId: p.id, date }).onConflictDoNothing();
+    await this.changed(p.id, db);
   }
 
   async removeBusyDate(userId: string, date: string, db: DbOrTx = this.db) {
     const p = await this.requireOwn(userId, undefined, db);
     await db.delete(providerBusyDates).where(and(eq(providerBusyDates.providerId, p.id), eq(providerBusyDates.date, date)));
+    await this.changed(p.id, db);
   }
 
   async calendar(userId: string, month: string) {
@@ -426,11 +440,13 @@ export class ProvidersService {
     if (count >= MAX_GALLERY) throw new BadRequestException(`At most ${MAX_GALLERY} gallery images`);
     // New images go last (count would collide with existing positions after a deletion).
     await this.db.insert(providerGallery).values({ providerId: p.id, fileId, sortOrder: next }).onConflictDoNothing();
+    await this.changed(p.id);
   }
 
   async removeGalleryImage(userId: string, fileId: string) {
     const p = await this.requireOwn(userId);
     await this.db.delete(providerGallery).where(and(eq(providerGallery.providerId, p.id), eq(providerGallery.fileId, fileId)));
+    await this.changed(p.id);
   }
 
   /** Reorders the gallery. The list must be exactly the provider's current images (no adding or removing here). */
@@ -453,6 +469,7 @@ export class ProvidersService {
           .where(and(eq(providerGallery.providerId, p.id), eq(providerGallery.fileId, fileId)));
       }
     });
+    await this.changed(p.id);
     return { galleryFileIds: fileIds };
   }
 
