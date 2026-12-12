@@ -10,8 +10,12 @@ Every write → `AuditService.record` in the same transaction as the change.
 A service belongs to one category (slug, validated with `categorySchema` from
 `providers/providers.schemas.ts`, never inline the slugs). It is assigned to many providers;
 a provider has many services. **A provider can only get services of its own category.**
-Services are never deleted: `isActive = false` archives (assignments are kept, but no new
-assignment to an archived service). `category` is immutable after creation.
+`isActive = false` archives (assignments are kept, but no new assignment to an archived
+service). `DELETE` removes a service for good, with its assignments (the owners are notified);
+a service a banner still targets answers 409 `{ code: 'service_in_use', usedBy: 'banner', bannerId }`
+(Arabic `message`), as does any foreign key that refuses the delete: archive it instead.
+Packages and bookings belong to a provider and never reference catalog services.
+`category` is immutable after creation.
 
 ```ts
 type Service = { id: string; category: string; name: string; description: string; isActive: boolean;
@@ -26,6 +30,7 @@ type ServiceProvider = { id: string; displayName: string; category: string; city
 | POST | `admin/services` | `categories.manage` | `{ category, name (2–80), description? (0–500), sortOrder? (0–999) }` | 201 `Service` · 409 duplicate name in category |
 | GET | `admin/services/:id` | `categories.view` | — | `Service & { providers: ServiceProvider[] }` |
 | PATCH | `admin/services/:id` | `categories.manage` | any of `{ name, description, sortOrder, isActive }` | `Service` · 409 duplicate name |
+| DELETE | `admin/services/:id` | `categories.manage` | — | 204 · 404 · 409 `service_in_use` (audit `admin.service_deleted`, metadata `{ category, name, detachedAssignments, providerIds }`) |
 | PUT | `admin/services/:id/providers` | `providers.manage` | `{ add?: uuid[] (≤100), remove?: uuid[] (≤100), reason }` (at least one id) | `{ added: number, removed: number }` |
 | GET | `admin/providers/:id/services` | `providers.view` | — | `{ items: (Service & { assignedAt: string })[] }` |
 | PUT | `admin/providers/:id/services` | `providers.manage` | `{ serviceIds: uuid[] (≤100, unique), reason }` — the full set | `{ added: number, removed: number }` |

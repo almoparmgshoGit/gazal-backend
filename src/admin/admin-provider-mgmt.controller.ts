@@ -10,6 +10,7 @@ import {
   adminAddOnsSchema,
   adminBusyDateSchema,
   adminCreateProviderSchema,
+  adminInviteWorkerSchema,
   adminPackagesSchema,
   adminProfileSchema,
   adminScheduleSchema,
@@ -22,6 +23,7 @@ import {
   type AdminAddOnsInput,
   type AdminBusyDateInput,
   type AdminCreateProviderInput,
+  type AdminInviteWorkerInput,
   type AdminPackagesInput,
   type AdminProfileInput,
   type AdminScheduleInput,
@@ -162,6 +164,15 @@ export class AdminProviderMgmtController {
     @Body({ schema: reasonOnlySchema }) body: ReasonOnlyInput,
   ) {
     await this.mgmt.removeBusyDate({ id: user.id, ip }, parseId(id), date, body.reason);
+  }
+
+  /** Invite a worker to the provider's team (same rules as the provider's POST providers/team); answers the member view. */
+  @Requires('teams.manage')
+  @Throttle(WRITE_LIMIT)
+  @Post(':id/team')
+  @HttpCode(201)
+  inviteTeamMember(@CurrentUser() user: AuthUser, @Ip() ip: string, @Param('id') id: string, @Body({ schema: adminInviteWorkerSchema }) body: AdminInviteWorkerInput) {
+    return this.mgmt.inviteTeamMember({ id: user.id, ip }, parseId(id), body);
   }
 
   @Requires('teams.manage')

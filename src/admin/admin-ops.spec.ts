@@ -9,6 +9,7 @@ import {
   adminReviewListQuery,
   BOOKING_GROUPS,
   BOOKING_STATUSES,
+  adminBookingStatusSchema,
   hideReviewSchema,
 } from './admin-ops.schemas.js';
 import { AdminReviewsService } from './admin-reviews.service.js';
@@ -97,6 +98,69 @@ describe('admin booking cancel', () => {
   it('404 for an unknown booking, 409 for a finished one', async () => {
     await expect(make([[], []]).svc.adminCancel({ id: 'a' }, 'b1', 'reason')).rejects.toBeInstanceOf(NotFoundException);
     await expect(make([[], [{ status: 'completed' }]]).svc.adminCancel({ id: 'a' }, 'b1', 'reason')).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+describe('admin booking status change', () => {
+  const make = (results: unknown[]) => {
+    const { db, calls, remaining } = fakeDb(results);
+    const deps = {
+      discounts: { release: vi.fn().mockResolvedValue(undefined) },
+      notifications: { notify: vi.fn().mockResolvedValue(undefined) },
+      audit: audit(),
+    };
+    const svc = new BookingsService(db, {} as never, deps.discounts as never, {} as never, deps.notifications as never, deps.audit as never);
+    return { svc, deps, calls, remaining };
+  };
+  const booking = { id: 'b1', code: 'DY-100001', status: 'completed', customerId: 'c1', providerId: 'p1' };
+
+  it('body: only dashboard targets, with a reason; never paid', () => {
+    expect(adminBookingStatusSchema.safeParse({ status: 'arrived', reason: 'تأكيد هاتفي' }).success).toBe(true);
+    expect(adminBookingStatusSchema.safeParse({ status: 'cancelled', reason: 'طلب العميل' }).success).toBe(true);
+    for (const status of ['paid', 'accepted', 'rejected', 'expired', 'pending']) {
+      expect(adminBookingStatusSchema.safeParse({ status, reason: 'سبب كاف' }).success).toBe(false);
+    }
+    expect(adminBookingStatusSchema.safeParse({ status: 'arrived' }).success).toBe(false);
+    expect(adminBookingStatusSchema.safeParse({ status: 'arrived', reason: 'سبب كاف', paidAt: 'x' }).success).toBe(false);
+  });
+
+  it('a field step: same guarded update and customer notice as the team, plus provider notice and audit', async () => {
+    const { svc, deps, calls, remaining } = make([[booking], [{ ownerUserId: 'o1' }]]);
+    const out = await svc.adminSetStatus({ id: 'admin1', ip: '1.2.3.4' }, 'b1', 'completed', 'أكد العميل انتهاء الخدمة');
+    expect(out).toEqual({ id: 'b1', status: 'completed', previousStatus: 'inProgress' });
+    expect(calls.find((c) => c.method === 'set')?.args[0]).toMatchObject({ status: 'completed', completedAt: expect.any(Date) });
+    expect(deps.notifications.notify).toHaveBeenCalledWith(expect.objectContaining({ userId: 'c1', kind: 'booking_completed' }), expect.anything());
+    expect(deps.notifications.notify).toHaveBeenCalledWith(expect.objectContaining({ userId: 'o1', role: 'provider' }), expect.anything());
+    expect(deps.audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'admin.booking_status_changed', actorUserId: 'admin1', metadata: { from: 'inProgress', to: 'completed', reason: 'أكد العميل انتهاء الخدمة' } }),
+      expect.anything(),
+    );
+    // No money moves on completion: the pending credit is settled later by the scheduler.
+    expect(calls.filter((c) => c.method === 'update')).toHaveLength(1);
+    expect(deps.discounts.release).not.toHaveBeenCalled();
+    expect(remaining()).toBe(0);
+  });
+
+  it('cancelled goes through the admin cancel (refund flag, credit reversal, audit)', async () => {
+    const paid = { ...booking, status: 'cancelled', totalAmount: 115_000, paidAt: new Date() };
+    const { svc, deps, remaining } = make([[paid], [{ id: 'pay1' }], [{ amount: 90_000 }], [], [{ ownerUserId: 'o1' }], []]);
+    const out = await svc.adminSetStatus({ id: 'admin1' }, 'b1', 'cancelled', 'حجز مكرر');
+    expect(out).toMatchObject({ status: 'cancelled', refundPending: true, creditReversed: true });
+    expect(deps.audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'admin.booking_cancelled' }), expect.anything());
+    expect(remaining()).toBe(0);
+  });
+
+  it('404 for an unknown booking; 409 when skipping a step or before the event day; nothing audited', async () => {
+    const unknown = make([[], []]);
+    await expect(unknown.svc.adminSetStatus({ id: 'a' }, 'b1', 'arrived', 'سبب كاف')).rejects.toBeInstanceOf(NotFoundException);
+    const skip = make([[], [{ status: 'paid' }]]);
+    await expect(skip.svc.adminSetStatus({ id: 'a' }, 'b1', 'completed', 'سبب كاف')).rejects.toThrow(/must be inProgress/);
+    const early = make([[], [{ status: 'paid' }]]);
+    await expect(early.svc.adminSetStatus({ id: 'a' }, 'b1', 'onTheWay', 'سبب كاف')).rejects.toThrow(/not started/);
+    for (const m of [unknown, skip, early]) {
+      expect(m.deps.audit.record).not.toHaveBeenCalled();
+      expect(m.deps.notifications.notify).not.toHaveBeenCalled();
+    }
   });
 });
 

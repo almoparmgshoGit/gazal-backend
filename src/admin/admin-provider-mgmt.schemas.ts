@@ -9,6 +9,7 @@ import {
   applicationSchema,
   busyDateSchema,
   categorySchema,
+  inviteWorkerSchema,
   packagesSchema,
   permissionsSchema,
   profileSchema,
@@ -47,6 +48,10 @@ export const adminTeamPermissionsSchema = permissionsSchema
   .safeExtend(withReason)
   .refine((v) => Object.keys(v).some((k) => k !== 'reason'), 'Nothing to update');
 export type AdminTeamPermissionsInput = z.infer<typeof adminTeamPermissionsSchema>;
+
+/** POST admin/providers/:id/team: the provider-side invite (name, phone normalized to E.164, roleTitle) plus `reason`. */
+export const adminInviteWorkerSchema = inviteWorkerSchema.extend(withReason);
+export type AdminInviteWorkerInput = z.infer<typeof adminInviteWorkerSchema>;
 
 export const reasonOnlySchema = z.strictObject(withReason);
 export type ReasonOnlyInput = z.infer<typeof reasonOnlySchema>;

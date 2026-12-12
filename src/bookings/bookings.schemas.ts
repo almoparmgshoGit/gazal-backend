@@ -9,31 +9,39 @@ import { PROGRESS_TARGETS } from './booking-state.js';
  * payout fields exist here: the server computes all of them. Unknown keys
  * are rejected (mass assignment).
  */
-export const createBookingSchema = z.strictObject({
-  providerId: z.uuid(),
-  eventDate: dateSchema,
-  startTime: timeSchema,
-  packageId: z.uuid().optional(),
-  durationHours: z.number().int().min(1).max(12).optional(),
-  qahwajiCount: z.number().int().min(0).max(100).default(0),
-  sabbabCount: z.number().int().min(0).max(200).default(0),
-  guestCount: z.number().int().min(1).max(5000).optional(),
-  gender: z.enum(['men', 'women']).optional(),
-  addOnIds: z
-    .array(z.uuid())
-    .max(20)
-    .default([])
-    .refine((ids) => new Set(ids).size === ids.length, 'duplicate add-on'),
-  venueName: textField(2, 100),
-  districtName: textField(2, 100),
-  notes: longTextField(0, 500).default(''),
-  discountCode: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[A-Z0-9]{3,20}$/)
-    .optional(),
-});
+export const createBookingSchema = z
+  .strictObject({
+    providerId: z.uuid(),
+    eventDate: dateSchema,
+    startTime: timeSchema,
+    packageId: z.uuid().optional(),
+    durationHours: z.number().int().min(1).max(12).optional(),
+    qahwajiCount: z.number().int().min(0).max(100).default(0),
+    sabbabCount: z.number().int().min(0).max(200).default(0),
+    guestCount: z.number().int().min(1).max(5000).optional(),
+    gender: z.enum(['men', 'women']).optional(),
+    addOnIds: z
+      .array(z.uuid())
+      .max(20)
+      .default([])
+      .refine((ids) => new Set(ids).size === ids.length, 'duplicate add-on'),
+    venueName: textField(2, 100),
+    districtName: textField(2, 100),
+    /** Optional venue pin (WGS84 degrees): send both or neither. */
+    venueLat: z.number().min(-90).max(90).optional(),
+    venueLng: z.number().min(-180).max(180).optional(),
+    notes: longTextField(0, 500).default(''),
+    discountCode: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9]{3,20}$/)
+      .optional(),
+  })
+  .refine((v) => (v.venueLat === undefined) === (v.venueLng === undefined), {
+    message: 'venueLat and venueLng go together',
+    path: ['venueLat'],
+  });
 export type CreateBooking = z.infer<typeof createBookingSchema>;
 
 export const rejectSchema = z.strictObject({

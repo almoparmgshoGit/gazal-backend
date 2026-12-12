@@ -1,4 +1,4 @@
-import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, desc, eq, gt, inArray, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -60,6 +60,43 @@ export class ChatService {
         senderRole: m.senderRole,
         senderName: senderName?.split(' ')[0] ?? null,
         mine: m.senderUserId === userId,
+        type: m.type,
+        text: m.body,
+        fileId: m.fileId,
+        createdAt: m.createdAt,
+      })),
+    };
+  }
+
+  /**
+   * Staff read-only view of a booking's chat (contract clause 11: only through
+   * a complaint — the caller checks that, see SupportService.adminBookingMessages).
+   * Never marks anything read and never publishes realtime events. Bodies are
+   * returned as stored, i.e. already phone-masked at send time.
+   */
+  async staffList(bookingId: string, afterSeq: number, limit: number) {
+    const [booking] = await this.db
+      .select({ code: bookings.code, status: bookings.status })
+      .from(bookings)
+      .where(eq(bookings.id, bookingId))
+      .limit(1);
+    if (!booking) throw new NotFoundException('Booking not found');
+    const rows = await this.db
+      .select({ m: messages, senderName: users.name })
+      .from(messages)
+      .leftJoin(users, eq(users.id, messages.senderUserId))
+      .where(and(eq(messages.bookingId, bookingId), gt(messages.seq, afterSeq)))
+      .orderBy(asc(messages.seq))
+      .limit(limit);
+    return {
+      bookingId,
+      bookingCode: booking.code,
+      chatOpen: CHAT_OPEN_STATUSES.includes(booking.status),
+      items: rows.map(({ m, senderName }) => ({
+        id: m.id,
+        seq: m.seq,
+        senderRole: m.senderRole,
+        senderName: senderName ?? null,
         type: m.type,
         text: m.body,
         fileId: m.fileId,

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Ip, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Ip, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import { Throttle } from '@nestjs/throttler';
@@ -63,6 +63,18 @@ export class ServiceCatalogController {
   @Patch(':id')
   update(@CurrentUser() user: AuthUser, @Ip() ip: string, @Param('id') id: string, @Body({ schema: updateServiceSchema }) body: UpdateServiceInput) {
     return this.catalog.update({ id: user.id, ip }, parseId(id), body);
+  }
+
+  /**
+   * Hard-deletes a service with its provider assignments (204). One still
+   * referenced elsewhere (a banner) answers 409 `service_in_use`: archive it instead.
+   */
+  @Requires('categories.manage')
+  @Throttle(WRITE_LIMIT)
+  @Delete(':id')
+  @HttpCode(204)
+  async remove(@CurrentUser() user: AuthUser, @Ip() ip: string, @Param('id') id: string) {
+    await this.catalog.remove({ id: user.id, ip }, parseId(id));
   }
 
   @Requires('providers.manage')

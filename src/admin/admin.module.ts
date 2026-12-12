@@ -15,10 +15,12 @@ import { AdminReviewsService } from './admin-reviews.service.js';
 import { AdminController } from './admin.controller.js';
 import { AdminService } from './admin.service.js';
 import { OverviewService } from './overview.service.js';
+import { ReportsController } from './reports.controller.js';
+import { ReportsService } from './reports.service.js';
 
 @Module({
   imports: [AuthModule, BookingsModule, NotificationsModule, PlatformModule, ProvidersModule],
-  controllers: [AdminController, AdminOpsController, AdminProviderMgmtController, AdminCustomersController],
-  providers: [AdminService, OverviewService, AdminProvidersService, AdminBookingsService, AdminReviewsService, AdminProviderMgmtService, AdminCustomersService],
+  controllers: [AdminController, AdminOpsController, AdminProviderMgmtController, AdminCustomersController, ReportsController],
+  providers: [AdminService, OverviewService, AdminProvidersService, AdminBookingsService, AdminReviewsService, AdminProviderMgmtService, AdminCustomersService, ReportsService],
 })
 export class AdminModule {}

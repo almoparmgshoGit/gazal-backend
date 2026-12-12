@@ -3,6 +3,7 @@ import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, desc, eq, gt, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { BookingAccessService } from '../bookings/booking-access.service.js';
+import { ChatService } from '../chat/chat.service.js';
 import { escapeLike } from '../common/text.js';
 import type { Database, DbOrTx } from '../db/database.js';
 import { adminRoles, bookings, providers, supportMessages, supportTickets, teamMembers, users } from '../db/schema.js';
@@ -50,6 +51,7 @@ export class SupportService {
     private readonly notifications: NotificationsService,
     private readonly realtime: RealtimeBus,
     private readonly audit: AuditService,
+    private readonly chat: ChatService,
   ) {}
 
   // ───────────────────────────── App users ─────────────────────────────
@@ -211,6 +213,27 @@ export class SupportService {
   async adminMessages(actor: StaffActor, ticketId: string, afterSeq: number, limit: number) {
     const t = await this.requireTicket(ticketId);
     return { status: t.status, items: await this.messages(t.id, afterSeq, limit, { viewerId: actor.id, staffView: true }) };
+  }
+
+  /**
+   * Contract clause 11: staff may read a booking's customer↔provider chat only
+   * through a complaint, i.e. a ticket linked to that booking. Read-only:
+   * nothing is marked read and participants get no realtime events. Every
+   * view (each page) is audited before the messages are loaded.
+   */
+  async adminBookingMessages(actor: StaffActor, ticketId: string, afterSeq: number, limit: number, ip?: string) {
+    if (!can(actor, 'support.view')) throw new ForbiddenException();
+    const t = await this.requireTicket(ticketId);
+    if (!t.bookingId) throw new BadRequestException('This ticket is not linked to a booking');
+    await this.audit.record({
+      actorUserId: actor.id,
+      action: 'admin.booking_chat_viewed',
+      entityType: 'support_ticket',
+      entityId: t.id,
+      metadata: { bookingId: t.bookingId, ticketNumber: t.number, afterSeq, limit },
+      ip: ip ?? null,
+    });
+    return this.chat.staffList(t.bookingId, afterSeq, limit);
   }
 
   /** A staff reply: the ticket becomes "answered", is taken by the replier if nobody had it, and the user is notified. */

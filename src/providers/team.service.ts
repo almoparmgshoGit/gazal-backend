@@ -1,9 +1,9 @@
-import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { maskPhone } from '../common/phone.js';
-import { type Database, type DbOrTx, isUniqueViolation, LOCK_NS, tryXactLock } from '../db/database.js';
-import { bookingAssignments, bookings, teamMembers, users } from '../db/schema.js';
+import { type Database, type DbOrTx, isUniqueViolation, LOCK_NS, type Tx, tryXactLock } from '../db/database.js';
+import { bookingAssignments, bookings, type providers, teamMembers, users } from '../db/schema.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import type { InviteWorker, PermissionsInput } from './providers.schemas.js';
 import { ProvidersService } from './providers.service.js';
@@ -23,6 +23,10 @@ export const DEFAULT_PERMISSIONS = {
   canMessageCustomer: false,
   canViewFinancials: false,
 } as const;
+/** Provider statuses that may invite (403 otherwise): an unreviewed profile can't push owner-written text to a stranger's phone. */
+const INVITE_STATUSES: (typeof providers.$inferSelect)['status'][] = ['approved', 'paused'];
+/** What the invite rules need to know about the provider. */
+export type InviteTarget = Pick<typeof providers.$inferSelect, 'id' | 'ownerUserId' | 'displayName' | 'status'>;
 /** Bookings a removed member is unassigned from: anything not finished. */
 const OPEN_BOOKING_STATUSES: (typeof bookings.$inferSelect)['status'][] = ['pending', 'accepted', 'paid', 'onTheWay', 'arrived', 'inProgress'];
 
@@ -62,12 +66,27 @@ export class TeamService {
    * profile can't push owner-written text to a stranger's phone (403).
    */
   async invite(userId: string, input: InviteWorker) {
-    const p = await this.providers.requireOwn(userId, ['approved', 'paused']);
-    const [owner] = await this.db.select({ phone: users.phone }).from(users).where(eq(users.id, userId)).limit(1);
+    const p = await this.providers.requireOwn(userId, INVITE_STATUSES);
+    return this.inviteForProvider(p, input);
+  }
+
+  /**
+   * The invite rules for one provider, shared by the owner (`invite`) and the
+   * admin dashboard (POST admin/providers/:id/team): status gate (403),
+   * self-invite check against the owner's phone, per-provider lock, team size
+   * and daily budget, default permissions, re-invite reset and the invitee's
+   * notification. With `tx` (a caller's transaction), everything runs on it
+   * and no transaction of its own is opened.
+   */
+  async inviteForProvider(p: InviteTarget, input: InviteWorker, tx?: Tx) {
+    if (!INVITE_STATUSES.includes(p.status)) {
+      throw new ForbiddenException({ message: `Provider profile is ${p.status}`, code: `provider_${p.status}` });
+    }
+    const [owner] = await (tx ?? this.db).select({ phone: users.phone }).from(users).where(eq(users.id, p.ownerUserId)).limit(1);
     if (owner?.phone === input.phone) throw new BadRequestException('You cannot invite yourself');
 
     try {
-      return await this.db.transaction(async (tx) => {
+      const run = async (tx: Tx) => {
         if (!(await tryXactLock(tx, LOCK_NS.teamInvite, p.id))) throw new ConflictException('Another invite is in progress; retry shortly');
         const [existing] = await tx
           .select({ id: teamMembers.id, status: teamMembers.status, invitedAt: teamMembers.invitedAt })
@@ -127,7 +146,8 @@ export class TeamService {
           );
         }
         return toMemberView(member, 0);
-      });
+      };
+      return tx ? await run(tx) : await this.db.transaction(run);
     } catch (error) {
       if (isUniqueViolation(error)) throw new ConflictException('Already on your team');
       throw error;

@@ -7,7 +7,9 @@ import { parseId } from '../common/schemas.js';
 import { AdminBookingsService } from './admin-bookings.service.js';
 import {
   adminBookingListQuery,
+  adminBookingStatusSchema,
   adminCancelSchema,
+  type AdminBookingStatus,
   adminProviderListQuery,
   adminReviewListQuery,
   adminTeamListQuery,
@@ -77,6 +79,19 @@ export class AdminOpsController {
   @HttpCode(200)
   cancelBooking(@CurrentUser() user: AuthUser, @Ip() ip: string, @Param('id') id: string, @Body({ schema: adminCancelSchema }) body: { reason: string }) {
     return this.bookings.cancel({ id: user.id, ip }, parseId(id), body.reason);
+  }
+
+  /** Change a booking's status: the next field step or a cancellation (see `adminStatusTargets`). */
+  @Requires('bookings.manage')
+  @Post('bookings/:id/status')
+  @HttpCode(200)
+  setBookingStatus(
+    @CurrentUser() user: AuthUser,
+    @Ip() ip: string,
+    @Param('id') id: string,
+    @Body({ schema: adminBookingStatusSchema }) body: AdminBookingStatus,
+  ) {
+    return this.bookings.setStatus({ id: user.id, ip }, parseId(id), body.status, body.reason);
   }
 
   @Requires('finance.view')

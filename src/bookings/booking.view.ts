@@ -14,7 +14,7 @@ export interface BookingViewExtras {
  * - customers never see the platform commission or the provider's payout;
  * - providers see the customer's first name only, never their phone (chat is in-app);
  * - workers see money only with `canViewFinancials`, and the venue only with
- *   `canViewScheduleAndLocation` (event day and start time, venue, district,
+ *   `canViewScheduleAndLocation` (event day and start time, venue, district, venue pin,
  *   and the customer's free-text notes, which often carry directions; also the
  *   timeline timestamps and the rejection / cancellation reasons, which can
  *   reveal the day). On a cancelled, expired or rejected booking a worker never
@@ -58,6 +58,9 @@ export function bookingView(
     durationHours: b.durationHours,
     venueName: showVenue ? b.venueName : null,
     districtName: showVenue ? b.districtName : null,
+    // The venue pin, when the customer dropped one: same visibility as the venue.
+    venueLat: showVenue ? b.venueLat : null,
+    venueLng: showVenue ? b.venueLng : null,
     // Free text from the customer: often directions, gate codes or a phone number.
     notes: showVenue ? b.notes : '',
     guestCount: b.guestCount,

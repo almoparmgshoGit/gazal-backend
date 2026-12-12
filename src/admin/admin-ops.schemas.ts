@@ -3,6 +3,7 @@ import { pageQuery } from '../common/schemas.js';
 import { textField } from '../common/text.js';
 import { dateSchema } from '../common/time.js';
 import { categorySlugSchema } from '../categories/categories.schemas.js';
+import { ADMIN_STATUS_TARGETS } from '../bookings/booking-state.js';
 
 export const BOOKING_STATUSES = [
   'pending',
@@ -52,6 +53,10 @@ export const adminBookingListQuery = pageQuery
 export type AdminBookingListQuery = z.infer<typeof adminBookingListQuery>;
 
 export const adminCancelSchema = z.strictObject({ reason: textField(3, 300) });
+
+/** POST /admin/bookings/:id/status: only the targets operations may ever set (the server checks the current status). */
+export const adminBookingStatusSchema = z.strictObject({ status: z.enum(ADMIN_STATUS_TARGETS), reason: textField(3, 300) });
+export type AdminBookingStatus = z.infer<typeof adminBookingStatusSchema>;
 
 export const adminReviewListQuery = pageQuery.extend({
   visibility: z.enum(['all', 'visible', 'hidden']).default('all'),

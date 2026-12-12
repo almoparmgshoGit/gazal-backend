@@ -2,8 +2,8 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { InjectDrizzle } from '@nestjs/drizzle';
 import { and, asc, desc, eq, ilike, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
 import { escapeLike } from '../common/text.js';
-import { isUniqueViolation, type Database, type Tx } from '../db/database.js';
-import { providers, providerServices, services } from '../db/schema.js';
+import { isUniqueViolation, pgErrorCode, type Database, type Tx } from '../db/database.js';
+import { banners, providers, providerServices, services } from '../db/schema.js';
 import { NotificationsService, type NewNotification } from '../notifications/notifications.service.js';
 import { AuditService } from '../platform/audit.service.js';
 import { CategoriesService } from '../categories/categories.service.js';
@@ -22,6 +22,8 @@ const NAME_UNIQUE = 'services_category_name_uq';
 const DUPLICATE_NAME = 'A service with this name already exists in this category';
 const NOTIFY_KIND = 'services_updated';
 const NOTIFY_TITLE = 'تحديث خدماتك';
+const IN_USE = 'service_in_use';
+const IN_USE_MESSAGE = 'لا يمكن حذف هذه الخدمة لأنها مرتبطة بسجلات يجب الاحتفاظ بها. أرشِف الخدمة بدلًا من حذفها.';
 
 /**
  * The dashboard's services catalog: services per category and their
@@ -174,6 +176,74 @@ export class ServiceCatalogService {
     const [service] = await this.db.select(this.serviceColumns).from(services).where(eq(services.id, id)).limit(1);
     if (!service) throw new NotFoundException('Service not found');
     return service;
+  }
+
+  /**
+   * Hard-deletes a service. Only `provider_services` references a service by
+   * foreign key (packages and bookings belong to a provider and never point at
+   * the catalog), so its assignments are removed in the same transaction and
+   * the affected owners notified. A banner that targets the service (a soft
+   * reference by id) blocks the delete with 409 `service_in_use`, and so does
+   * any foreign key that refuses it (23503): archive the service instead.
+   */
+  async remove(actor: Actor, id: string) {
+    try {
+      return await this.db.transaction(async (tx) => {
+        const detached = await tx
+          .delete(providerServices)
+          .where(eq(providerServices.serviceId, id))
+          .returning({ providerId: providerServices.providerId });
+        const targetedByBanner = sql`EXISTS (SELECT 1 FROM ${banners} WHERE ${banners.targetType} = 'service' AND ${banners.targetId} = ${services.id}::text)`;
+        const [deleted] = await tx
+          .delete(services)
+          .where(and(eq(services.id, id), sql`NOT ${targetedByBanner}`))
+          .returning({ name: services.name, category: services.category });
+        if (!deleted) {
+          // Nothing deleted: the throw rolls the assignments back too.
+          const [banner] = await tx
+            .select({ id: banners.id, title: banners.title })
+            .from(banners)
+            .where(and(eq(banners.targetType, 'service'), eq(banners.targetId, id)))
+            .limit(1);
+          if (!banner) throw new NotFoundException('Service not found');
+          throw new ConflictException({
+            message: `لا يمكن حذف هذه الخدمة لأن البانر «${banner.title}» يشير إليها. غيّر هدف البانر، أو أرشِف الخدمة بدلًا من حذفها.`,
+            code: IN_USE,
+            usedBy: 'banner',
+            bannerId: banner.id,
+          });
+        }
+
+        const providerIds = detached.map((d) => d.providerId);
+        await this.audit.record(
+          {
+            actorUserId: actor.id,
+            action: 'admin.service_deleted',
+            entityType: 'service',
+            entityId: id,
+            metadata: { category: deleted.category, name: deleted.name, detachedAssignments: providerIds.length, providerIds },
+            ip: actor.ip,
+          },
+          tx,
+        );
+        if (providerIds.length > 0) {
+          const owners = await tx.select({ ownerUserId: providers.ownerUserId }).from(providers).where(inArray(providers.id, providerIds));
+          const notes: NewNotification[] = [...new Set(owners.map((o) => o.ownerUserId))].map((userId) => ({
+            userId,
+            role: 'provider',
+            kind: NOTIFY_KIND,
+            title: NOTIFY_TITLE,
+            body: `حذفت إدارة جزل خدمة «${deleted.name}» فأُزيلت من خدماتك`,
+          }));
+          await this.notifications.notify(notes, tx);
+        }
+        await this.categories.changed(tx);
+        return { id, detachedAssignments: providerIds.length };
+      });
+    } catch (error) {
+      if (pgErrorCode(error) === '23503') throw new ConflictException({ message: IN_USE_MESSAGE, code: IN_USE });
+      throw error;
+    }
   }
 
   // ───────── Moving services between categories ─────────

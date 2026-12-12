@@ -165,4 +165,66 @@ describe('ServiceCatalogService writes', () => {
     t.audit.record.mockRejectedValueOnce({ code: '23505', constraint: 'services_category_name_uq' });
     await expect(t.svc.create(actor, { category: cat, name: 'تصوير' })).rejects.toBeInstanceOf(ConflictException);
   });
+
+  // remove(): [assignments deleted] → [service deleted] → (owners) | (banner lookup when nothing was deleted)
+  it('delete: removes assignments and the service in one transaction; audits and notifies each owner once', async () => {
+    const t = make([
+      [{ providerId: uuid(1) }, { providerId: uuid(2) }],
+      [{ name: 'تصوير زفاف', category: cat }],
+      [{ ownerUserId: 'owner-1' }, { ownerUserId: 'owner-1' }],
+    ]);
+    await expect(t.svc.remove(actor, 's1')).resolves.toEqual({ id: 's1', detachedAssignments: 2 });
+    expect(t.calls.filter((c) => c.method === 'delete')).toHaveLength(2);
+    expect(t.audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actorUserId: 'admin-1',
+        action: 'admin.service_deleted',
+        entityType: 'service',
+        entityId: 's1',
+        metadata: { category: cat, name: 'تصوير زفاف', detachedAssignments: 2, providerIds: [uuid(1), uuid(2)] },
+      }),
+      expect.anything(),
+    );
+    expect(t.audit.record.mock.calls[0][1]).toBe(t.db);
+    const [notes, tx] = t.notifications.notify.mock.calls[0] as [{ userId: string; kind: string }[], unknown];
+    expect(tx).toBe(t.db);
+    expect(notes.map((n) => n.userId)).toEqual(['owner-1']);
+    expect(notes[0].kind).toBe('services_updated');
+    expect(t.remaining()).toBe(0);
+  });
+
+  it('delete: a service without providers is deleted with no notification', async () => {
+    const t = make([[], [{ name: 'تصوير', category: cat }]]);
+    await expect(t.svc.remove(actor, 's1')).resolves.toEqual({ id: 's1', detachedAssignments: 0 });
+    expect(t.audit.record).toHaveBeenCalledTimes(1);
+    expect(t.notifications.notify).not.toHaveBeenCalled();
+    expect(t.remaining()).toBe(0);
+  });
+
+  it('delete: a service a banner targets is a 409 service_in_use (Arabic message), no audit or notification', async () => {
+    const t = make([[{ providerId: uuid(1) }], [], [{ id: 'b1', title: 'عروض الصيف' }]]);
+    const err = await t.svc.remove(actor, 's1').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    const body = (err as ConflictException).getResponse() as { code: string; message: string; usedBy: string; bannerId: string };
+    expect(body).toMatchObject({ code: 'service_in_use', usedBy: 'banner', bannerId: 'b1' });
+    expect(body.message).toContain('عروض الصيف');
+    expect(body.message).toContain('أرشِف');
+    expect(t.audit.record).not.toHaveBeenCalled();
+    expect(t.notifications.notify).not.toHaveBeenCalled();
+    expect(t.remaining()).toBe(0);
+  });
+
+  it('delete: unknown service is 404', async () => {
+    const t = make([[], [], []]);
+    await expect(t.svc.remove(actor, 's404')).rejects.toBeInstanceOf(NotFoundException);
+    expect(t.audit.record).not.toHaveBeenCalled();
+  });
+
+  it('delete: a foreign key refusing the delete (23503) becomes 409 service_in_use', async () => {
+    const t = make([[], [{ name: 'تصوير', category: cat }]]);
+    t.audit.record.mockRejectedValueOnce({ cause: { code: '23503' } });
+    const err = await t.svc.remove(actor, 's1').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect((err as ConflictException).getResponse()).toMatchObject({ code: 'service_in_use' });
+  });
 });

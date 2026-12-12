@@ -31,15 +31,22 @@ import { NotificationsService } from '../notifications/notifications.service.js'
 import { AuditService } from '../platform/audit.service.js';
 import { PlatformConfigService } from '../platform/platform-config.service.js';
 import { BookingAccessService, type Booking, type BookingParticipant } from './booking-access.service.js';
-import { ACTIVE_STATUSES, CONFIRMED_STATUSES, PAST_STATUSES, requiredStatusFor, type ProgressTarget } from './booking-state.js';
+import {
+  ACTIVE_STATUSES,
+  ADMIN_CANCELLABLE,
+  CONFIRMED_STATUSES,
+  PAST_STATUSES,
+  requiredStatusFor,
+  type AdminStatusTarget,
+  type ProgressTarget,
+} from './booking-state.js';
 import { bookingView } from './booking.view.js';
 import type { CreateBooking, RatingInput, RejectBooking } from './bookings.schemas.js';
 import { DiscountsService } from './discounts.service.js';
 import { priceBooking, type PriceBreakdown } from './pricing.js';
 
 const MAX_OPEN_REQUESTS_PER_CUSTOMER = 5;
-/** What operations may cancel: anything not finished. Completed bookings may already be settled to the provider. */
-export const ADMIN_CANCELLABLE: Booking['status'][] = ['pending', 'accepted', 'paid', 'onTheWay', 'arrived', 'inProgress'];
+export { ADMIN_CANCELLABLE };
 const MIN_LEAD_MINUTES = 180; // same-day bookings need 3 hours' notice
 const MAX_DAYS_AHEAD = 365;
 const FREE_CANCEL_DAYS_BEFORE = 2; // paid bookings: cancellable with refund until 2 days before
@@ -145,6 +152,8 @@ export class BookingsService {
               durationHours: prepared.durationHours,
               venueName: input.venueName,
               districtName: input.districtName,
+              venueLat: input.venueLat ?? null,
+              venueLng: input.venueLng ?? null,
               notes: input.notes,
               guestCount: input.guestCount ?? null,
               gender: input.gender ?? null,
@@ -609,28 +618,82 @@ export class BookingsService {
       if (p.role === 'worker' && !p.member.canViewScheduleAndLocation) throw new ConflictException('This booking cannot be updated right now');
       throw new ConflictException('The event has not started yet');
     }
-    const from = requiredStatusFor(target);
-    const now = new Date();
-    const stamp = { onTheWay: { onTheWayAt: now }, arrived: { arrivedAt: now }, inProgress: { startedAt: now }, completed: { completedAt: now } }[target];
-
     const updated = await this.db.transaction(async (tx) => {
-      const [b] = await tx
-        .update(bookings)
-        .set({ status: target, ...stamp })
-        .where(and(eq(bookings.id, bookingId), eq(bookings.providerId, p.booking.providerId), eq(bookings.status, from)))
-        .returning();
-      if (!b) throw new ConflictException(`Booking must be ${from} to become ${target}`);
-      const messages: Record<ProgressTarget, [string, string]> = {
-        onTheWay: ['الفريق في الطريق', `فريق ${b.code} في الطريق إلى موقعك`],
-        arrived: ['وصل الفريق', 'وصل الفريق إلى موقع المناسبة'],
-        inProgress: ['بدأت الخدمة', 'بدأ تقديم الخدمة الآن'],
-        completed: ['اكتملت الخدمة', 'نتمنى أن تكون الخدمة نالت رضاك — قيّم تجربتك'],
-      };
-      const [title, body] = messages[target];
-      await this.notifications.notify({ userId: b.customerId, role: 'customer', kind: `booking_${target}`, title, body, bookingId: b.id }, tx);
+      const b = await this.advance(tx, bookingId, target, p.booking.providerId);
+      if (!b) throw new ConflictException(`Booking must be ${requiredStatusFor(target)} to become ${target}`);
       return b;
     });
     return this.viewFor(user.id, updated.id);
+  }
+
+  /**
+   * Operations sets a booking's status from the dashboard (`adminStatusTargets`
+   * in booking-state.ts): the next field step, with exactly the team's effects
+   * (same guarded UPDATE, timestamp and customer notification via `advance`),
+   * plus a note to the provider and an audit entry; or a cancellation, which is
+   * `adminCancel` (refund flag, credit reversal, discount release). Money only
+   * moves where the team's path or the cancel path moves it: `paid` is never a
+   * target, and completing leaves the pending credit to the settlement job.
+   */
+  async adminSetStatus(actor: { id: string; ip?: string }, bookingId: string, target: AdminStatusTarget, reason: string) {
+    if (target === 'cancelled') return this.adminCancel(actor, bookingId, reason);
+    const from = requiredStatusFor(target);
+    return this.db.transaction(async (tx) => {
+      const b = await this.advance(tx, bookingId, target);
+      if (!b) {
+        const [current] = await tx.select({ status: bookings.status }).from(bookings).where(eq(bookings.id, bookingId)).limit(1);
+        if (!current) throw new NotFoundException('Booking not found');
+        if (target === 'onTheWay' && current.status === from) throw new ConflictException('The event has not started yet');
+        throw new ConflictException(`Booking is ${current.status}; it must be ${from} to become ${target}`);
+      }
+      await this.notifyProviderOwner(tx, b, `booking_${target}`, 'تحديث حالة حجز', `حدّثت إدارة جزل حالة الحجز ${b.code}: ${reason}`);
+      await this.audit.record(
+        {
+          actorUserId: actor.id,
+          action: 'admin.booking_status_changed',
+          entityType: 'booking',
+          entityId: b.id,
+          metadata: { from, to: target, reason },
+          ip: actor.ip,
+        },
+        tx,
+      );
+      return { id: b.id, status: b.status, previousStatus: from };
+    });
+  }
+
+  /**
+   * One field step: a single guarded UPDATE (status and its timestamp; the
+   * trip can't start before the event day) and the customer's notification,
+   * in the caller's transaction. `providerId` scopes it to the team's own
+   * provider. Null when the booking isn't in the step's required status.
+   */
+  private async advance(tx: Tx, bookingId: string, target: ProgressTarget, providerId?: string): Promise<Booking | null> {
+    const from = requiredStatusFor(target);
+    const now = new Date();
+    const stamp = { onTheWay: { onTheWayAt: now }, arrived: { arrivedAt: now }, inProgress: { startedAt: now }, completed: { completedAt: now } }[target];
+    const [b] = await tx
+      .update(bookings)
+      .set({ status: target, ...stamp })
+      .where(
+        and(
+          eq(bookings.id, bookingId),
+          providerId ? eq(bookings.providerId, providerId) : undefined,
+          eq(bookings.status, from),
+          target === 'onTheWay' ? lte(bookings.eventDate, todayInRiyadh()) : undefined,
+        ),
+      )
+      .returning();
+    if (!b) return null;
+    const messages: Record<ProgressTarget, [string, string]> = {
+      onTheWay: ['الفريق في الطريق', `فريق ${b.code} في الطريق إلى موقعك`],
+      arrived: ['وصل الفريق', 'وصل الفريق إلى موقع المناسبة'],
+      inProgress: ['بدأت الخدمة', 'بدأ تقديم الخدمة الآن'],
+      completed: ['اكتملت الخدمة', 'نتمنى أن تكون الخدمة نالت رضاك — قيّم تجربتك'],
+    };
+    const [title, body] = messages[target];
+    await this.notifications.notify({ userId: b.customerId, role: 'customer', kind: `booking_${target}`, title, body, bookingId: b.id }, tx);
+    return b;
   }
 
   async assignWorkers(user: AuthUser, bookingId: string, teamMemberIds: string[]) {

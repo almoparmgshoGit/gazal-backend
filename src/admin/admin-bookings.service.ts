@@ -4,11 +4,14 @@ import { and, asc, desc, eq, gte, ilike, inArray, isNotNull, lte, or, sql, type 
 import { toSar } from '../common/money.js';
 import { escapeLike } from '../common/text.js';
 import { BookingsService } from '../bookings/bookings.service.js';
+import { adminStatusTargets, type AdminStatusTarget } from '../bookings/booking-state.js';
+import { todayInRiyadh } from '../common/time.js';
 import type { Database } from '../db/database.js';
 import { bookingAssignments, bookings, payments, payouts, providers, teamMembers, users } from '../db/schema.js';
 import { PlatformConfigService } from '../platform/platform-config.service.js';
 import { BOOKING_GROUPS, type AdminBookingListQuery, type FinanceQuery } from './admin-ops.schemas.js';
 import { PAID_STATUSES } from './admin-providers.service.js';
+import { platformRevenueHalalas } from './revenue.js';
 
 type Actor = { id: string; ip?: string };
 type Status = (typeof bookings.$inferSelect)['status'];
@@ -172,6 +175,8 @@ export class AdminBookingsService {
       durationHours: b.durationHours,
       venueName: b.venueName,
       districtName: b.districtName,
+      venueLat: b.venueLat,
+      venueLng: b.venueLng,
       notes: b.notes,
       guestCount: b.guestCount,
       gender: b.gender,
@@ -227,6 +232,8 @@ export class AdminBookingsService {
       responseDeadline: b.responseDeadline,
       paymentDeadline: b.paymentDeadline,
       settledAt: b.settledAt,
+      /** What "change status" may offer now (the server re-checks on submit). */
+      allowedStatusChanges: adminStatusTargets(b, todayInRiyadh()),
       timeline: {
         createdAt: b.createdAt,
         acceptedAt: b.acceptedAt,
@@ -246,6 +253,10 @@ export class AdminBookingsService {
 
   async cancel(actor: Actor, id: string, reason: string) {
     return this.bookingsService.adminCancel(actor, id, reason);
+  }
+
+  async setStatus(actor: Actor, id: string, status: AdminStatusTarget, reason: string) {
+    return this.bookingsService.adminSetStatus(actor, id, status, reason);
   }
 
   /**
@@ -311,7 +322,7 @@ export class AdminBookingsService {
         serviceFees: sar(totals.serviceFees),
         vat: sar(totals.vat),
         discounts: sar(totals.discounts),
-        platformRevenue: sar(Number(totals.commission) + Number(totals.serviceFees) - Number(totals.discounts)),
+        platformRevenue: sar(platformRevenueHalalas(totals)),
       },
       paymentMethods: methods
         .filter((m) => m.method !== null)

@@ -4,6 +4,7 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -509,6 +510,9 @@ export const bookings = pgTable(
     durationHours: smallint('duration_hours').notNull(),
     venueName: text('venue_name').notNull(),
     districtName: text('district_name').notNull(),
+    // Optional pin the customer dropped on the venue (WGS84 degrees); both or neither.
+    venueLat: doublePrecision('venue_lat'),
+    venueLng: doublePrecision('venue_lng'),
     notes: text().notNull().default(''),
     guestCount: integer('guest_count'),
     gender: providerGender(),

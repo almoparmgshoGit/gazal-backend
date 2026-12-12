@@ -16,6 +16,7 @@ import {
   type AdminAddOnsInput,
   type AdminCreateProviderInput,
   type AdminBusyDateInput,
+  type AdminInviteWorkerInput,
   type AdminPackagesInput,
   type AdminProfileInput,
   type AdminScheduleInput,
@@ -270,6 +271,26 @@ export class AdminProviderMgmtService {
     await this.db.transaction(async (tx) => {
       await this.providers.removeBusyDate(p.ownerUserId, date, tx);
       await this.trail(actor, p, 'busy_date_removed', ['busyDates'], reason, `أزالت الإدارة يوم ${date} من الأيام المشغولة`, tx);
+    });
+  }
+
+  /**
+   * POST admin/providers/:id/team. TeamService.inviteForProvider applies the
+   * provider-side invite rules (status gate, self-invite, lock, size/daily
+   * limits, default permissions, invitee notification); the invite, its audit
+   * row and the owner's notification commit together (or not at all).
+   */
+  async inviteTeamMember(actor: Actor, providerId: string, { reason, ...input }: AdminInviteWorkerInput) {
+    const [p] = await this.db
+      .select({ id: providers.id, ownerUserId: providers.ownerUserId, displayName: providers.displayName, status: providers.status })
+      .from(providers)
+      .where(eq(providers.id, providerId))
+      .limit(1);
+    if (!p) throw new NotFoundException('Provider not found');
+    return this.db.transaction(async (tx) => {
+      const member = await this.team.inviteForProvider(p, input, tx);
+      await this.trail(actor, p, 'team_invite', ['team'], reason, `أضافت الإدارة ${input.name} (${input.roleTitle}) إلى فريقك`, tx, { memberId: member.id });
+      return member;
     });
   }
 

@@ -104,6 +104,13 @@ export class AdminSupportController {
     return this.support.adminMessages(user, parseId(id), q.afterSeq, q.limit);
   }
 
+  /** Clause 11: the linked booking's customer↔provider chat, read-only and audited. 400 when the ticket has no booking. */
+  @Get('tickets/:id/booking-messages')
+  @Requires('support.view')
+  bookingMessages(@CurrentUser() user: AuthUser, @Ip() ip: string, @Param('id') id: string, @Query({ schema: supportMessagesQuery }) q: SupportMessagesQuery) {
+    return this.support.adminBookingMessages(user, parseId(id), q.afterSeq, q.limit, ip);
+  }
+
   @Post('tickets/:id/messages')
   @Requires('support.reply')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
